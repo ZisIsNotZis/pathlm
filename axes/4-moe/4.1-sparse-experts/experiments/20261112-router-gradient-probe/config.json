@@ -1,0 +1,67 @@
+{
+  "experiment": "20261112-router-gradient-probe",
+  "question": "实际旧TopKMoEFFN归一top1是否存在有效直接任务梯度；残差如何影响更新",
+  "source": "axes/4-moe/4.1-sparse-experts/experiments/2611-moe-topk-vs-dense-same-active-macs-13m/run.py",
+  "source_sha256": "7cf7c70218cc3d5bc52b6300019e92dded71a4089a2a06b565f60b727f9ddc0c",
+  "class_name": "TopKMoEFFN",
+  "experts": [
+    4,
+    8
+  ],
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "dtypes": [
+    "float64",
+    "float32",
+    "cpu_bfloat16_autocast"
+  ],
+  "shape": {
+    "batch": 2,
+    "seq": 8,
+    "d": 8,
+    "expert_hidden": 16
+  },
+  "arms": [
+    "renorm",
+    "raw",
+    "raw_scale_matched",
+    "frozen"
+  ],
+  "targets": [
+    "target_a",
+    "target_b"
+  ],
+  "optimizers": {
+    "sgd": {
+      "lr": 0.001,
+      "weight_decay": 0.0
+    },
+    "adamw": {
+      "lr": 0.001,
+      "weight_decay": 0.01
+    }
+  },
+  "update_steps": 3,
+  "finite_difference": {
+    "dtype": "float64",
+    "epsilons": [
+      0.0001,
+      1e-05,
+      1e-06
+    ],
+    "direction_seed_offset": 7000,
+    "relative_error_floor": 1e-09
+  },
+  "interpretation": {
+    "zero_threshold_float64": 1e-10,
+    "zero_threshold_float32": 1e-06,
+    "positive_control_min_abs_directional_derivative": 1e-07,
+    "fd_relative_agreement": 0.01,
+    "note": "阈值仅供诊断旗标，不以极小非零判有效学习；CPU bf16只报读数不套硬阈值；结论必须合看有限差分/target敏感性/下降方向/更新。"
+  },
+  "data": "确定性合成输入与两组独立目标，不使用训练或留出文本；非质量实验",
+  "threads": 1
+}
