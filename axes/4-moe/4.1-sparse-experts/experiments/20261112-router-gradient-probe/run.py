@@ -146,11 +146,17 @@ def main():
             state=base_state(cls,E,seed)
             for dtype in CFG['dtypes']:
                 if dtype=='cpu_bfloat16_autocast':
-                    # 只将真正的CPU bf16内核缺失标为未支持；不吞掉其它实验异常。
+                    # 完整实际旧类能力检查；只登记首次失败的精确CPU dtype错误。
+                    cap=CFG['cpu_bf16_capability']
+                    probe=model_for(cls,E,state,cap['probe_arm'],dtype)
+                    px,pt=inputs(seed);px=px.to(dt(dtype));pt=pt[cap['probe_target']].to(dt(dtype))
                     try:
-                        with ctx(dtype):torch.nn.functional.linear(torch.ones(2,8),torch.ones(8,8))
-                    except (RuntimeError,TypeError) as exc:
-                        unsupported.append(dict(E=E,seed=seed,dtype=dtype,error=str(exc)));continue
+                        probe_loss,_=evaluate(probe,px,pt,dtype,None)
+                        probe_loss.backward()
+                    except RuntimeError as exc:
+                        if str(exc)!=cap['exact_unsupported_runtime_error']:raise
+                        unsupported.append(dict(E=E,seed=seed,dtype=dtype,error=str(exc),probe_arm=cap['probe_arm'],probe_target=cap['probe_target'],stage='full_old_class_forward_backward',skipped_arms=list(CFG['arms']),skipped_targets=list(CFG['targets']),source_file_sha256=source['file_sha256']))
+                        continue
                 for arm in CFG['arms']:
                     for target in CFG['targets']:cases.append(one_case(cls,E,seed,dtype,arm,target,state))
     grouped={}

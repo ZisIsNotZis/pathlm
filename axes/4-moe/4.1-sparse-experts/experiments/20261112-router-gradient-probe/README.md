@@ -17,7 +17,7 @@
 - AST定位唯一类定义，原样编译该节点，仅注入torch/nn命名空间；不执行旧文件级训练导入、不手写替代forward。记录原文件hash、类原文hash、类AST hash及行号。
 - 使用微型FFN（B2×T8×d8，隐藏宽16），专家数4/8、seed0/1/2。此形状是梯度结构微测，不冒充旧13M完整模型。
 - 同一E/seed从完全相同的初始state复制；合成输入和两组独立目标同源可复算。固定输入与专家参数；专家保留梯度用于正对照，但优化器只接收router参数，断言专家权重位级未变化。
-- dtype：fp64主数学诊断，fp32精度敏感性，CPU bf16 autocast单列。CPU bf16不是旧CUDA环境复现。未支持CPU bf16线性内核则登记不支持；其它错误不默默跳过。
+- dtype：fp64主数学诊断，fp32精度敏感性，CPU bf16 autocast单列。CPU bf16不是旧CUDA环境复现。每个E/seed先对实际旧类renorm臂、target_a执行完整CPU bf16 forward/backward能力预检；仅精确匹配本契约指定的index_add Float/BFloat16 RuntimeError时登记该E/seed CPU bf16整组不支持，记录probe条件和跳过的臂/目标。其它错误失败，不扩大捕获范围。
 
 ## 对照臂与尺度混杂控制
 
@@ -72,3 +72,15 @@ Manager授权并给出已有Torch解释器后：
 完整矩阵为2种E×3个seed×3种dtype×4臂×2目标=144条件（CPU bf16不支持时单列缺失）。主比较是fp64下renorm与raw_scale_matched的局部任务梯度、有限差分以及SGD WD0更新；fp32、CPU bf16、未校准raw、AdamW是精度/尺度/优化器敏感性；frozen为零更新对照。所有条件都是同一个微型CPU模块，不是144次模型训练。
 
 入口在导入torch及自测之前拒绝已有results.json。读数先经json.dumps(allow_nan=False)拒绝非有限值，再由工级tools.run_provenance.write_results(...,source=__file__)落盘；除writer提供的code_hashes外，独立保留input_source_hashes（原源码、原类原文/AST）和contract_hashes（三文件含README），避免writer覆盖来源字段。
+
+## 首次失败后的最小修订（新读数前重新绑定）
+
+首次执行的完整失败证据在failure-attempt-1.md与failure-attempt-1.txt；退出码1，wall约7.27秒，无results，部分条件内存计算未保存，不作为数值证据。原契约commit为7c0fdcb92da0c61bdd6475f113598534882763c8。
+
+能力预检从linear-only替换为完整原类forward/backward，仅CPU bf16路径允许精确匹配以下RuntimeError：
+
+```text
+index_add_(): self (Float) and source (BFloat16) must have the same scalar type
+```
+
+不修改旧类、不自动cast、不改变FP64/FP32主矩阵、不扩大至CUDA结论。其它异常继续失败。对每个E/seed一次能力预检命中该精确错误时，全部8个CPU bf16臂×目标条件登记为unsupported；这不宣称已逐一执行这些被跳过条件。修订不恢复或填充首次失败的任何数值。修订经Manager审查、重新绑定及独立提交，并取得新的一次CPU运行授权后才能执行。

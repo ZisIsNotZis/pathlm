@@ -63,5 +63,11 @@
     "note": "阈值仅供诊断旗标，不以极小非零判有效学习；CPU bf16只报读数不套硬阈值；结论必须合看有限差分/target敏感性/下降方向/更新。"
   },
   "data": "确定性合成输入与两组独立目标，不使用训练或留出文本；非质量实验",
-  "threads": 1
+  "threads": 1,
+  "cpu_bf16_capability": {
+    "probe_arm": "renorm",
+    "probe_target": "target_a",
+    "exact_unsupported_runtime_error": "index_add_(): self (Float) and source (BFloat16) must have the same scalar type",
+    "scope": "每个E/seed先由实际旧类完整forward/backward检查CPU bf16；仅此精确RuntimeError标unsupported，跳过该E/seed全部CPU bf16条件；其它异常失败；不自动cast"
+  }
 }
