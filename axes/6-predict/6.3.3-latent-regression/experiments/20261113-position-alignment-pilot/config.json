@@ -1,0 +1,110 @@
+{
+  "phase": "candidate_static_only",
+  "model": {
+    "family": "PathLM",
+    "vocab_size": 256,
+    "d_model": 128,
+    "n_layers": 4,
+    "n_heads": 4,
+    "mlp_mult": 4,
+    "dropout": 0.0,
+    "path": "fixed_causal_no_skip_no_repeat",
+    "teacher_objectives": {
+      "self_ce": 1.0,
+      "next_ce": 1.0
+    }
+  },
+  "data": {
+    "raw": ".tmp/enwik8",
+    "train": [
+      0,
+      90000000
+    ],
+    "validation": [
+      90000000,
+      95000000
+    ],
+    "test_reserved": [
+      95000000,
+      100000000
+    ],
+    "vocabulary": "raw_byte_id",
+    "sequence_length": 128,
+    "batch_size": 8,
+    "workers": 0,
+    "cpu_threads": 1,
+    "sample_seed": 20261113
+  },
+  "teacher_candidate": {
+    "seed": 0,
+    "steps_max": 1000,
+    "optimizer": "AdamW",
+    "lr": 0.0003,
+    "weight_decay": 0.01
+  },
+  "heads_candidate": {
+    "k": 2,
+    "lambda_mse": 1.0,
+    "seeds": [
+      0,
+      1
+    ],
+    "steps_max_per_seed": 500,
+    "optimizer": "AdamW",
+    "lr": 0.0003,
+    "teacher_frozen": true,
+    "embedding_frozen": true,
+    "head_transform": "existing_PathLM_TransformHead",
+    "ce_offset": "j+2",
+    "teacher_offset": "j+2",
+    "diagnostic_z_row": "i"
+  },
+  "generation": {
+    "arms": [
+      "broken_pair",
+      "fixed_pair",
+      "native_ar",
+      "fixed_triplet"
+    ],
+    "primary_pair": [
+      "broken_pair",
+      "fixed_pair"
+    ],
+    "common_pool": [
+      "native",
+      "head0",
+      "head1"
+    ],
+    "pair_emissions_per_full_round": 2,
+    "temperature": 0,
+    "tie_rule": "lowest_token_id",
+    "prompt_length": 64,
+    "n_prompts": 16,
+    "prompt_stride": 256,
+    "new_tokens": 192
+  },
+  "evaluation": {
+    "teacher_forced_positions_per_prompt": 128,
+    "bootstrap_clusters": "prompt",
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 20261113,
+    "primary_direction": "descriptive_paired_deltas_no_preset_success_threshold",
+    "no_universal_0_014_band": true,
+    "weak_teacher_gate": "native heldout CE not better than training-byte-frequency CE => mechanism uninformative"
+  },
+  "next_stage_proposal": {
+    "gpu_wall_budget_minutes": 20,
+    "requires_root_protocol_acceptance_and_environment_ready": true,
+    "no_gpu_authorization_in_this_phase": true
+  },
+  "backend_implementation": {
+    "context": "last_128_tokens_local_positions_reset",
+    "global_interface_positions_preserved": true,
+    "teacher_forced_common_source_positions_per_128_block": 125,
+    "native_true_next_labels_per_128_block": 127,
+    "head_tail_source_exposure_gap": "trained local rows 0..124; deployment often local row 127",
+    "dtype": "float32",
+    "execution": "eager",
+    "instrumented_ar_full_pool_cost_not_natural_ar_cost": true
+  }
+}
