@@ -20,14 +20,31 @@ depth-8 单前向 0.285 s。样本量：text dev 8 / test 16；facts dev 24（16
 
 | 面板 | dev | test | 判定 |
 |---|---|---|---|
-| 纯文本 `Δ=NLL(8)−NLL(4)` | +0.0514 [0.0335, 0.0723]，8/8 全变差 | +0.0891 [0.0504, 0.1340]，87.5% 变差 | **reversed**（8 更差，两 CI 均不含 0） |
-| 事实题 target NLL `Δ` | −0.1462 [−0.2646, −0.0290] | −0.3259 [−0.4391, −0.2156] | **continues_to_pay**（8 更低，CI 不含 0） |
+| 纯文本 `Δ=NLL(8)−NLL(4)` | +0.0514 [0.0335, 0.0723]，8/8 全变差 | +0.0891 [0.0504, 0.1340]，13/16 变差 | **reversed**（8 更差，两 CI 均不含 0） |
+| 有答案的事实题 target NLL `Δ` | 16 条，−0.1462 [−0.2646, −0.0290] | 32 条，−0.3259 [−0.4391, −0.2156] | **continues_to_pay**（8 更低，CI 不含 0） |
 | 事实题 supported 准确率 | 4:0.9375 → 8:1.0 | 4:0.875 → 8:1.0 | 提高但**不显著**：精确 McNemar p=1.0(dev) / 0.125(test)，α=0.05；翻转全为 rescued（1/16、4/32），broken=0 |
 | unknown 拒答准确率 | 4:1.0 → **8:0.75** | 4:1.0 → **8:0.8125** | **退化**：8 步更倾向对「不知道」的题硬答 |
 
 **一句话科学结论**：同一环境、同样本下，把循环从 4 提到 8 **不是单调更好**——纯文本语言建模显著变差；
 事实题 target token 概率显著变好但准确率提升不可证；「不知道就说不知道」的能力明显退化。
 **「继续赚」只成立于事实题 target NLL 这一个面板，不能外推为整体变强。**
+
+**同一批事实题的三个口径并列（父路径从 `results.json` 逐条重算，不取新读数）：**
+
+| 口径 | dev | test |
+|---|---|---|
+| 全部题（supported + missing，n=24 / 48） | **+0.2046**（24 题中 15 题变差） | **+0.1073**（48 题中 20 题变差） |
+| supported 子集（n=16 / 32，即本报告唯一正收益面板） | −0.1462（9 好 / 7 差） | −0.3259（28 好 / 4 差） |
+| missing 子集（n=8 / 16） | **+0.9063**（8 题全变差） | **+0.9738**（16 题全变差） |
+
+加权恒等式两分裂均残差 0（`n_all·Δ_all = n_sup·Δ_sup + n_miss·Δ_miss`）。
+⇒ 正收益只在 supported 子集的事实题 token 概率上成立；**对全部事实题、对 missing 题都不成立**。
+
+**对账（SCHEMA §12）**
+
+- 算术。target NLL 以全词表概率计算 `−log p(target)`，下界为 0，无有限上界。两臂的差可正可负。测试集有答案题的 32 对里，28 对的 target NLL 下降，4 对上升。闭集准确率另由五个候选的 argmax 计算，范围为 [0, 1]，测试集 28/32 到 32/32。四次翻转不足以过预登记准确率门。
+- 任务。两臂的模型权重、输入 token、预测位置与目标一致。文本比较相同位置的真实下一 token，事实题比较相同提示的最后位置。无答案题另报拒答，未混进有答案题的 target NLL。
+- 口径。训练后冻结推理的 NLL 逐样本配对，使用相同 bf16、eager 和无缓存路径。各样本分别执行 96 和 192 个块。质量差对应两档实际执行量，墙钟和显存另报。本实验保留两档的完整质量与计算代价，未执行同预算自适应对照。
 
 ## 1 执行前结论（历史，保留）
 
@@ -42,7 +59,7 @@ depth-8 单前向 0.285 s。样本量：text dev 8 / test 16；facts dev 24（16
 | CPU 可运行性门（微型随机权重） | `probe_wide_depth.py` → `probe_wide_depth.json` | d=4/8/16 block calls = 16/32/64（=layers×depth）；`hidden_states_list`/`gate_list` 长度 = depth；`exit_at_step=depth-1` 取到的 hidden **逐位等于**末状态；cache 容量 = layers×depth。**all_checks_pass=true** |
 | 样本与旧实验逐字一致 | `verify_sample_parity.py` | 24 段 enwik8 原始字节 sha256 **全匹配**；72 条事实题 prompt/id/answer **零差异**；DEV/TEST 提示交集 0。exit 0 |
 | 成本外推（线性拟合，三点残差 ≤1.45%） | `extrapolate_cost.py` → `cost-extrapolation.json` | depth 4 前向 9.1 s、depth 8 前向 17.9 s；加载开销 ≈4.7 s；**两臂预计整段 ≈31.7 s**（上限 120 s） |
-| 统计与判读单测 | `test_study.py` | **36 项全 PASS**（含退化护栏、锚点门、McNemar、三分类） |
+| 统计与判读单测 | `test_study.py` | **45 项全 PASS**（2026-11-18 重跑：`Ran 45 tests ... OK`，exit 0；含退化护栏、锚点门、McNemar、三分类） |
 | 授权门负向测试 | 内联执行 | 拒绝 `allow_gpu=false`；拒绝 `max_seconds=600` |
 | 一键就绪检查 | `check_ready.py` → `ready-check.json` | **CODE READY**；唯一 warning = 缺 `prereg_binding.json` |
 
