@@ -6,26 +6,30 @@ dir: "axes/4-moe/4.3-expert-granularity"
 
 purpose: "专家 FFN 的粒度（每个专家多小）与同质性（所有专家是否一样大、是否留共享专家）决定「固定激活算力下能买到多少容量与多样性」。粗粒度大专家（少而大、每 token 激活 1–2 个）与细粒度小专家（多而小、每 token 激活多个）+ 共享专家（总被激活、承担通用知识）在同等激活算力下的容量/专门化不同。本项要判定：细粒度 + 共享专家（异构）能否在固定激活算力下，比均匀粗粒度 MoE 拿到更好的质量-代价前沿点。"
 innovation: "相对均匀粗粒度 MoE：把大专家切成更多小专家（E 增大、每专家变窄），每 token 激活更多小专家（k 增大）以提升专家组合数（多样性）；再加一个**共享专家**（对所有 token 恒激活）吸收通用知识、减少路由专家冗余。改动量级：总参数与每 token 激活 FLOPs 固定，改变的是「专家数 × 每专家宽」的分解与共享专家的比例；参数量级不变。"
-expected_effect: "（a）细粒度提升专家组合数（同激活 FLOPs 下更细的专门化）；共享专家吸收通用知识、降低路由专家冗余；（b）须放进以同 FLOPs dense 为 100% 的质量-代价前沿，并报使用率分布（细粒度下的均衡压力更大）；（c）与 `4.1` 的边界：`4.1` 测是否用 top-k 稀疏激活，本项在固定稀疏激活前提下改粒度与异构。"
-sota_baseline: "DeepSeekMoE（细粒度专家 + 共享专家，arXiv 2401.06066）、Mixtral（8×top-2，arXiv 2401.04088）、Switch Transformer（粗粒度 top-1，arXiv 2101.03961）、GShard（top-2，arXiv 2006.16668）。出处已于本轮联网核实 arXiv 标题（`.scratch/65-axis4-moe/TICKET.md` §4）；机制系数/超参只作方向引用、不作判据。本地锚 = 同尺寸 stock dense（归一为 100%）与均匀粗粒度 MoE（`4.1`）。"
-gap: "本仓零经验（无旧格；MAPPING §2）。业界细粒度/共享专家配方成熟（DeepSeekMoE），**本项最高风险是造轮子**。**相对 DeepSeekMoE 的具体增量**：上游配方是**固定点**（给出一套专家数/粒度/共享比例，报大尺度质量），极少给「同激活算力下粒度/共享比例」的**连续受控扫描**；本项在**固定总参数 + 固定每 token 激活算力**下给该扫描（总参数与激活算力逐位对齐，否则会把「参数更多」记成「粒度更优」），并在 13M 上验证「细粒度是否值得」（小尺度证据缺）。不是把 DeepSeekMoE 在小尺度重跑一遍。"
+expected_effect: "待检验预期（不作已获效果）：（a）细粒度提升专家组合数（同激活 FLOPs 下更细的专门化）；共享专家吸收通用知识、降低路由专家冗余；（b）须放进以同 FLOPs dense 为 100% 的质量-代价前沿，并报使用率分布（细粒度下的均衡压力更大）；（c）与 `4.1` 的边界：`4.1` 测是否用 top-k 稀疏激活，本项在固定稀疏激活前提下改粒度与异构。"
+
+sota_baseline: "DeepSeekMoE原文§4.4（https://arxiv.org/html/2401.06066v1#S4.SS4）已核：固定总参数和激活参数的粒度及共享比例消融；不再以“上游只有固定点”立项。本地不同规模不是天然新贡献。"
+
+gap: "DeepSeekMoE正文§4.4已在固定总参数及激活参数下做细粒度分割和共享比例消融，不是仅固定点。本地13M字符任务与预算不同只构成适用条件差异，尚无已核独立机制增量。 当前默认不启动重复验证；只有识别既有工作未回答且可说明的差异后才重开执行设计。"
+
 method: "单因素：固定总参数与每 token 激活 FLOPs，只改专家粒度与共享比例。臂 = {均匀粗粒度（E 小 k 小）, 细粒度（E 大 k 大）, 细粒度 + 共享专家}；每臂的总参数与每 token 激活算力逐位对齐。基底恒为 stock decoder-only，稀疏激活机制复用 `4.1`、均衡复用 `4.2`。"
 validation: "端到端：对照 = 同尺寸 stock dense（归一为 100%）+ 均匀粗粒度 MoE（同激活 FLOPs）；客观判据 = 序列级 clean bpc（该不跌/可排序，须越 0.014 噪声带）+ 每 token 等效 FLOPs 与总参数（必须逐位对齐，作对照列）+ 专家使用率分布（活性，防坍缩）；口径 = matched-step / 同 token 预算，**墙钟不进判据**；必须不变 = 总参数与每 token 激活算力、因果性。 判据带（C1 裁决）：0.014 bpc 带限配对 Δ、≥5 窗口；使用率类指标按 prompt 聚类 bootstrap / Wilson CI 主判，不跨量纲借用 0.014。"
-objective_criteria: "该涨/可排序：细粒度 + 共享专家相对同激活算力粗粒度 MoE 的 clean bpc（须越 0.014 噪声带）；必须不变：总参数与每 token 激活 FLOPs（逐位对齐，否则比的是参数多少而非粒度）；必须报：专家使用率分布与共享专家占比；必须不变：因果性。"
-falsification: "若细粒度 + 共享专家在固定激活算力下相对粗粒度 MoE 的 clean bpc 不占优（越噪声带变差或持平）⇒ 判细粒度/异构在本尺度不产生增益；若细粒度导致使用率分布坍缩、且均衡机制无法修复 ⇒ 判该粒度在本尺度不可用；若细粒度只按参数分解比例变化、等激活算力对照下无优势 ⇒ 判该机制只是重参数化。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）；使用率类指标走配对 CI、不借用 0.014。"
+objective_criteria: "以DeepSeekMoE已有同预算粒度及共享比消融为起点；小尺度不同不是自然增量，独立差异未立不重复验证。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：以DeepSeekMoE已有同预算粒度及共享比消融为起点；小尺度不同不是自然增量，独立差异未立不重复验证。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
 failure_analysis: ""
-conclusion: ""
-conclusion_review: "本项无本地判决（本仓零经验、无自有 experiments），故 `status: 未开始`；无终局结论可复核。当前自评 + 独立复核对象 = 预登记的字段与「同激活算力对照」的可满足性；复核判词见 `.scratch/65-axis4-moe/REVIEW-1.md`。判据按 `harness/research-schema.md` 预登记（对照 + 客观判据 + 口径 + 否证条件），并把「总参数与激活算力逐位对齐」写死（否则粒度与参数量混淆，`harness/SCHEMA.md` §15）与「使用率分布」列为活性对照列。"
+conclusion: "DeepSeekMoE正文§4.4已在固定总参数及激活参数下做细粒度分割和共享比例消融，不是仅固定点。本地13M字符任务与预算不同只构成适用条件差异，尚无已核独立机制增量。 当前默认不启动重复验证；只有识别既有工作未回答且可说明的差异后才重开执行设计。 机制定位原始来源见sota_baseline及本轮rework-response.md；旧质量证据没有增加。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
 laws: []
 cost_rows: []
 experiments: []
-argument: "「专家粒度 / 异构」的核心是固定激活算力下的容量分配：粒度越细、共享专家占比越高，路由专家能分到的专门化越细，但均衡压力也不同。因此判据必须把总参数与每 token 激活算力**逐位对齐**，只留粒度/共享比例一个自由度（`harness/SCHEMA.md` §15），否则会把「参数更多」记成「粒度更优」。与 `4.1`/`4.2` 划界：本项不测「是否稀疏激活」也不测「均衡机制」，只测粒度与异构。"
-gaps:
-  - "本仓零经验：需先做最小判决（13M、固定总参数与激活算力，{粗粒度, 细粒度, 细粒度+共享专家} 三臂，报 clean bpc + 使用率分布 + 共享专家占比）"
-  - "与 4.1（稀疏激活本体）/ 4.2（均衡）的边界未整合（由 integrator 核不重复）"
-  - "造轮子风险最高项：须明确「相对 DeepSeekMoE 细粒度 + 共享专家的增量」是什么"
-  - "「激活更小专家而非更大专家」是出资人提出的子问题，本项须在最小判决里正面回答"
-  - "65-F1 裁决：本项降为 **Backlog**（不在 13M 花算力做 MoE 判决）；业界标准 MoE（Switch / GShard / DeepSeekMoE / Mixtral）的跑分线登记在 `axes/7-references/README.md`，将来做大 token 预算时以它为外部基线"
+argument: "DeepSeekMoE已有同预算粒度/共享比例消融，本地独立增量未立。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
+gaps: ["DeepSeekMoE正文§4.4已在固定总参数及激活参数下做细粒度分割和共享比例消融，不是仅固定点。本地13M字符任务与预算不同只构成适用条件差异，尚无已核独立机制增量。 当前默认不启动重复验证；只有识别既有工作未回答且可说明的差异后才重开执行设计。"]
+
 cost_model: "等效理论量：总参数 P 固定 = E·(每专家参数) + 共享专家参数；每 token 激活 FLOPs 固定 = (k + 1)·2·d·h_ff（k 个路由专家 + 1 个共享专家）。细粒度把 E 增大、每专家 h_ff 减小，k 相应增大，使 (k+1)·h_ff（每 token 激活算力）与总参数 P 同时保持——每 token FFN 等效 FLOPs 不变（注：E 增大时每专家参数 P/E 必然下降，变的正是「专家数 × 每专家宽」的分解），改变的是专家组合数与专门化。layer-passes 每 token 仍为 L；tokens-per-forward 每步 1。考虑 pipelining：按专家粒度做稀疏 gather 是同一前向内的选择，不引入额外顺序依赖（共享专家对所有 token 恒激活，不增加顺序依赖；按期望负载报，不用时间量）。"
 
 role_map:
@@ -34,24 +38,13 @@ role_map:
   reviewer: "axis4-reviewer（fresh 独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "tree-integrator（研究树 integrator；本轴合并与跨轴一致性核对由 axis4-lead 代行）"
 
-milestone:
-  output: "一份「专家粒度 / 异构」判决包：13M matched-step 下固定总参数与激活算力时 {粗粒度, 细粒度, 细粒度+共享专家} 的 clean bpc + 专家使用率分布 + 共享专家占比，对照同激活算力粗粒度 MoE 与 stock dense（归一为 100%），含 n≥2。"
-  acceptance: "各臂总参数与每 token 激活算力逐位对齐；细粒度 + 共享专家相对粗粒度 MoE 的质量差同框可分（越 0.014 噪声带）或明确「不可分」；使用率分布齐备且非坍缩；结论停在「该尺度值不值」，不外推。 实质验收（C2 裁决）：不被同算力最强基线支配（相对同激活算力粗粒度 MoE / stock dense 前沿超出量 ≤ 0）。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。DeepSeekMoE已有同预算粒度/共享比例消融，本地独立增量未立。", "acceptance": "当前/后续验收：DeepSeekMoE已有同预算粒度/共享比例消融，本地独立增量未立。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中4.3.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "专家粒度与异构最小判决（固定总参数/激活算力）"
-    goal: "判定细粒度 + 共享专家能否在固定激活算力下优于均匀粗粒度 MoE"
-    means: "13M、固定总参数与每 token 激活 FLOPs，{粗粒度, 细粒度, 细粒度+共享专家} 三臂，报 clean bpc + 使用率分布 + 共享专家占比"
-    acceptance: "三臂总参数与激活算力逐位对齐；细粒度相对粗粒度有/无越噪声带差异，二选一明确；使用率分布齐备"
-    evidence: "axes/4-moe/4.3-expert-granularity/experiments/"
-    review: "跑完另派 fresh 复核（`harness/SCHEMA.md` §14/§14b，核对总参数/激活算力逐位对齐）"
-    status: "未开始"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中4.3.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：DeepSeekMoE已有同预算粒度/共享比例消融，本地独立增量未立。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中4.3.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；DeepSeekMoE已有同预算粒度/共享比例消融，本地独立增量未立。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中4.3.work_packages[0].acceptance。", "evidence": "axes/4-moe/4.3-expert-granularity/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中4.3.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "未开始"}]
 
-roadmap:
-  - "WP1：专家粒度与异构最小判决（固定总参数/激活算力）"
-  - "复核通过与 4.1/4.2 边界整合后写 conclusion，更新 status"
+roadmap: ["先采用已核已有工作作为参照；当前独立差异未形成，不默认启动重复验证。", "旧模型计划留存rework-before.json，仅为历史设计，不是排队或资源预约。"]
 
-status: "未开始"
+status: "todo"
+
 started: "2026-10-13T11:06:24+08:00"
 ended: ""

@@ -6,32 +6,31 @@ dir: "axes/2-depth/2.2.1-residual-form"
 
 purpose: "普通 decoder-only transformer 用「一条残差 + pre-LN」把子层串起来；深层堆叠时这条简单的连接是否为最优的层间推进方式，还是换成缩放/门控/随深度衰减的残差能把更深的网络训得更好、并在中途截断时更可用。"
 innovation: "相对普通 decoder-only transformer 的 pre-LN 单残差（h_{l+1} = h_l + sublayer(LN(h_l))），改变残差的**形式**：归一化位置（pre / post）、是否对子层输出缩放（1/√l 式缩放残差）、是否加门（门控残差 / Highway / ReZero 式可学习标量门）、残差是否随深度衰减。改动量级：pre / post-norm 与 ReZero 标量门近零额外参数；门控残差每层加 ≤ d 参数（≈每层 <1%）。"
-expected_effect: "（a）更好的深层可训练性与质量（post-norm / 缩放 / 门控残差对深层梯度流的影响）；（b）「深度可截断性」——残差形式决定中途某一层的状态是否已经接近可用，从而影响 2.1.x 的按需深度；（c）代价是部分形式带来额外参数/归一化开销，需放进以 stock pre-LN 全深度为 100% 的质量-代价前沿。"
+expected_effect: "待检验预期（不作已获效果）：（a）更好的深层可训练性与质量（post-norm / 缩放 / 门控残差对深层梯度流的影响）；（b）「深度可截断性」——残差形式决定中途某一层的状态是否已经接近可用，从而影响 2.1.x 的按需深度；（c）代价是部分形式带来额外参数/归一化开销，需放进以 stock pre-LN 全深度为 100% 的质量-代价前沿。"
+
 sota_baseline: "pre-LN（GPT-2 式）vs post-LN（原始 Transformer）、DeepNorm、ReZero（可学习标量残差门）、Highway / gated residual（门控残差）。本地锚 = stock pre-LN 全深度（归一为 100%）。归一化位置作为纯工程选择的旧格 P4 已按 MAPPING §1 降为 8-engineering 台账，不在本项。"
-gap: "本仓零经验（MAPPING §2 无旧格）。本项增量 = 把「残差形式」作为独立研究轴，判它对**质量-深度形状**与**中途截断可用性**的影响，而不是当作归一化的工程细节；与 8-engineering 的分工是：本项研究残差形式的**质量/深度效果**，纯实现细节（eps、放置惯例）归 8。"
+gap: "2652已有四臂单seed，残差门初始化1；尺度混杂与端到端浅层效用未分。 当前可引用解释见conclusion及本轮REPORT；旧动机不作为当前已证事实。"
+
 method: "单因素：固定宽度/层数/训练预算，只改残差形式。臂 = {stock pre-LN 单残差, post-LN, 缩放残差（1/√l）, 门控残差（可学习标量/向量门）, 残差随深度衰减}。基底恒为 stock decoder-only；等参数对照须逐位补齐（门控残差的额外参数用 dual-LN 式对照剥离）。"
 validation: "端到端：对照 = stock pre-LN 全深度（归一为 100%）+ 等参数对照臂；客观判据 = clean bpc（序列级，该不跌/可排序下降）+ 逐深度 bpc 曲线（中间深度可读性，该跌）+ 训练稳定性（该不变，不崩/不发散）；口径 = matched-step / 同 token 预算，**墙钟不进判据**。"
-objective_criteria: "该跌：clean bpc（序列级）与逐深度 bpc（中间深度可读性）；该涨：更深/更长时的训练稳定性裕量（作对照）；必须不变：等参数对照下的参数量（门控残差的额外参数须被剥离）、因果性；必须报：每层残差门/缩放量的活性（排除「干预没生效」）。"
-falsification: "若各残差形式在 clean bpc 与逐深度可读性上相对 stock pre-LN 单残差都不越噪声带（0.014），或优势全由额外参数解释（等参数对照消失）⇒ 判残差形式在本尺度不是独立有增益的维度。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
-failure_analysis: ""
-conclusion: "终质（clean bpc）维不可排序：postln / gated / scaled 相对 stock pre-LN 单残差的配对 Δclean = +0.0026 / −0.0016 / −0.0103，|Δ| 全部 < 0.014 噪声带 ⇒ 换残差写法不改终质。可截断性（逐深度可读性）维可分且方向不一致：post-LN 让中间深度读出大幅变差（depth 1–7 的 Δbase−form = −5.18…−0.48；depth 1 的 bpc 4.95→10.13、acc 0.131→0.054），固定 1/√(l+1) 缩放让中间深度小幅变好（Δ = +0.06…+0.47）但终质略降，门控臂只有 |Δ|≤0.0864 的方向混杂扰动。两读法并列：字面 = 终质「无差别」成立、可截断性「可分」成立而方向与预登记「该跌」相反（post-LN 方向为负、更难截断）；实质 = 预登记否证条件（clean bpc 与逐深度可读性都不越带）因逐深度确实越带而未完全成立，故不判「残差形式在本尺度无头寸」，但正面假设（H1 至少一形式在终质维可排序更优）也未成立。判据线 P1–P6 未被改；post-LN 的读出尺度混杂（stream_rms≈0.87 vs base 1.5–2.1）已量化未剥离。"
-conclusion_review: "自评：判据线 P1–P6 与预登记契约（README.md §4 / TICKET.md §9.2）逐字一致、未被改；数字全部来自落盘的 results_<arm>_s0.json 与 results.json（四臂已折齐，--aggregate 重算未改任何测量值），可逐格复算；等值门（gated@init 与 base 的 logits/loss 逐位相同）与变异自证（M1/M3/M4 三处全红、恢复后重新绿）已复跑通过。'终质不可排序' 与 '可截断性可分' 两维分开写，未把中间深度改动当终质收益、也未把终质不可排序写成 '残差形式没用'；post-LN 中间深度更差这一与派单文字方向相反的事实按落盘证据如实写。**第 1 轮独立复核（fresh 上下文）判 PASS**（判词见 `.scratch/61-axis2-depth/TICKET.md` §9.18「复核记录（本轮）」；`harness/research-schema.md` §11.3 累计 ≤2 轮，本轮为该 WP 的第 1 轮）。该轮登记的 non-blocking N1–N4（P5 门槛「任一历史锚」读法 + 第二锚 0.0053、`1.5257` 出处短名歧义、milestone 的 n≥2/等参剥离与实交未对平、方向纠正无上级回执）不在本次处置 writer 的改动范围（本次只回填判词，未改本项实验正文与数字），由 lead 统一登记/分派。"
+objective_criteria: "比较base/postln/scaled/gated的最终质量和中层读出；归一化尺度与门初始化分别记录，单seed不当深网络普遍结论。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：比较base/postln/scaled/gated的最终质量和中层读出；归一化尺度与门初始化分别记录，单seed不当深网络普遍结论。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
+failure_analysis: "当前审计只支持已测实现及配方的观测，不把未越经验带当等价证明，不把活性当充分有效学习，不从终点读数单独定容量或优化因。旧主因归属与普遍机制失败措辞被收窄；原数字和先前字段保留在本轮previous-fields.json，具体区别见本项conclusion及审计报告。"
+
+conclusion: "支持窄结论、归因需收窄：2652四臂单seed的最终clean bpc为base 1.5310、postln 1.5284、gated 1.5326、scaled 1.5413；base−form分别+0.0026/−0.0016/−0.0103，均未越旧0.014带，只能说未检出可排序差异，不能证明终质等价。中间深度postln读出更差、scaled更好是代理现象，未剥离读出尺度也未测端到端早退。gated门初始化为1.0，不能把它称为ReZero零初始化门的复现。 审计证据见 .scratch/2026-11-13-deep-audit/depth-routing/REPORT.md；本轮静态深审已获REVIEW-6独立接受，不代表新模型复现或机制普遍终判。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
 laws: [10]
-cost_rows:
-  - law: 10
-    change: "残差换成 post-LN（相对 stock pre-LN 单残差）"
-    touches_trunk: true
-    metric: "clean bpc Δ（实验 − stock；正 = 更差）"
-    delta: "+0.0026"
-    delta_direction: arm_minus_comparator
-    comparator: "stock pre-LN 单残差"
-    scale: "13M / L=8 / 12k 步 / 98.3M token 快照（2652）"
-    boundary: "|Δ| < 0.014 ⇒ 终质维不可排序（不是「无效应」）；可截断性维越带且方向与预登记相反，post-LN 让中间深度读出更差"
-    source: "axes/2-depth/2.2.1-residual-form/experiments/2652-residual-form-13m/analysis.md"
+cost_rows: [{"law": 10, "change": "残差换成 post-LN（相对 stock pre-LN 单残差）", "touches_trunk": true, "metric": "clean bpc Δ（stock pre-LN − post-LN实验；正 = 实验bpc数值更低，不表示统计显著改善）", "delta": "+0.0026", "delta_direction": "comparator_minus_arm", "comparator": "stock pre-LN 单残差", "scale": "13M / L=8 / 12k 步 / 98.3M token 快照（2652）", "boundary": "仅2652单seed的post-LN与pre-LN对照；终点未识别差异不等价，中层读出差不充分识别归一化尺度原因。 当前解释仅由本项conclusion/argument持有。", "source": "axes/2-depth/2.2.1-residual-form/experiments/2652-residual-form-13m/analysis.md"}]
+
 experiments:
   - "axes/2-depth/2.2.1-residual-form/experiments/2652-residual-form-13m"
   - "axes/2-depth/2.2.1-residual-form/experiments/2652-residual-form-13m/analysis.md"
-argument: "残差是深度轴的「连接语法」：早退（2.1.x）问「要不要跑这层」，本项问「跑完之后怎么把结果接回主线」。两者耦合——残差形式决定中间层状态是否已接近可用，从而影响可截断性。本地实测把这条耦合量化了：残差写法在**终质维**（clean bpc）不可排序（三形式配对 Δ 全 < 0.014），但在**可截断性维**（逐深度 bpc 的中间深度）确实移动——post-LN 把中间深度读出大幅推差（depth 1 的 bpc 4.95→10.13），固定 1/√(l+1) 缩放把它小幅推好（+0.06…+0.47，代价终质 −0.0103），门控只有 |Δ|≤0.0864 的微小扰动。因此「靠换残差写法改善可截断性」在 pre-LN 单残差之外没有正向头寸（pre-LN 已是这条线上较好的那个），且 post-LN 的中间深度退化部分来自 tied 读出（无 final LN）看到的残差流量级被归一（stream_rms≈0.87 vs base 1.5–2.1）这一预登记混杂。判据必须同时看质量（bpc）与深度可读性（逐深度 bpc），否则会把「深层更好」误当成「可截断」。"
+argument: "2652四臂单seed；终点未检出差异，不证明等价或读出尺度因果。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
 gaps:
   - "单 seed（s0）：本 WP 预算内四臂各一次，n≥2 跨 seed 复现未做；逐深度形状差异（尤其 post-LN）的稳健性待 s1 复核"
   - "无独立等参数对照臂：契约 §4-P6 选定「额外参数 ≤0.1% ⇒ 直接与 base 比」，gated 仅 +16 参数（0.00023%）；『gated 的带内差异是否可能来自那 16 个参数』这一未剥离项保留"
@@ -47,24 +46,15 @@ role_map:
   reviewer: "fresh 复核者（独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "研究树 integrator（M3 集成；本轴合并与跨轴一致性核对由轴 2 lead 代行）"
 
-milestone:
-  output: "一份「残差形式」判决包：{pre-LN, post-LN, 缩放, 门控, 衰减} 在 13M matched-step 下的 clean bpc + 逐深度 bpc 曲线 + 训练稳定性，对照 stock pre-LN 全深度，含 n≥2 与等参数对照。"
-  acceptance: "各形式相对 stock 的 clean bpc 与逐深度可读性可分（越噪声带）或明确「无差别」；门控形式的额外参数已被等参数对照剥离；结论不越尺度外推。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。2652四臂单seed；终点未检出差异，不证明等价或读出尺度因果。", "acceptance": "当前/后续验收：2652四臂单seed；终点未检出差异，不证明等价或读出尺度因果。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.1.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "残差形式最小判决（等参数对照 + 逐深度 bpc）"
-    goal: "判定残差形式是否独立影响质量与中途截断可用性"
-    means: "13M、matched-step、{pre-LN, post-LN, 缩放残差, 门控残差, 残差衰减} 五臂，逐位等参数对照剥离门控额外参数，报 clean bpc + 逐深度 bpc"
-    acceptance: "五臂等参数对齐；各形式相对 stock 有/无可排序差异，二选一明确；残差门活性列齐备"
-    evidence: "axes/2-depth/2.2.1-residual-form/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）"
-    status: "已完成"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.1.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2652四臂单seed；终点未检出差异，不证明等价或读出尺度因果。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.1.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2652四臂单seed；终点未检出差异，不证明等价或读出尺度因果。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.1.work_packages[0].acceptance。", "evidence": "axes/2-depth/2.2.1-residual-form/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.1.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "已完成"}]
 
 roadmap:
   - "WP1：残差形式最小判决（等参数对照 + 逐深度 bpc）"
   - "复核通过后写 conclusion，更新 status"
 
-status: "已完成"
+status: "judged"
+
 started: "2026-10-13T10:37:02+08:00"
 ended: ""

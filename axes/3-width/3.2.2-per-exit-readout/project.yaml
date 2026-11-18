@@ -6,54 +6,36 @@ dir: "axes/3-width/3.2.2-per-exit-readout"
 
 purpose: "普通 decoder-only transformer 只有一个出口（末层）。一旦模型有多个出口（early exit / 多出口），每个出口都要把该深度的隐藏状态映射到整张词表，于是「共享一张读出表还是每个出口一张」直接决定各出口资产（浅层出口的质量）与参数开销。本项要判定：逐出口读出的形态（共享 / 每出口轻量变换 / 每出口独立表）如何影响各出口的质量与早退可用性，并放进以共享 tied 线性读出为 100% 的质量-代价前沿。"
 innovation: "相对普通 decoder-only transformer 的单出口线性读出，为每个出口设计到词表的映射：共享 tied 表 + 每出口 d×d 轻量变换、每出口独立 unembed 表、或逐出口低秩变换。改动量级：每出口加 d²（轻量变换，可 scale）或 vocab×d（独立表，不可 scale）；主干与层数不变。"
-expected_effect: "（a）浅出口质量（tf@k）提升 ⇒ 早退更可用（tokens-per-forward / 平均 layer-passes 更省的前提更稳）；（b）每出口独立表不可 scale ⇒ 只作对照臂；（c）须放进以共享 tied 线性读出为 100% 的前沿，并给等参数对照。"
-sota_baseline: "early exit 的多出口读出一族（CALM / LayerSkip / MoD，见参照台账 `axes/7-references/`）与逐深度输出头。本地最近邻 = 深度轴 `2.1.1`（跑不跑这层）与本轴 `3.2.1`（单出口的重参数化）。本地零经验（`.scratch/56-restructure/MAPPING.md` §2 无旧格）。本地锚 = 共享 tied 线性读出（归一为 100%）。"
-gap: "本仓零经验。边界：`3.2.1` 判**单出口读出**的重参数化；本项判**多出口**时每个出口到词表的映射；「跑不跑这层 / 退不退」归深度轴 `2.1.1`，本项只判「出口 → 词表」的形态。相对 SOTA 的增量在固定主干与出口数下给「出口数 → (各出口质量, 参数)」的前沿读数，不重造早退。"
+expected_effect: "待检验预期（不作已获效果）：（a）浅出口质量（tf@k）提升 ⇒ 早退更可用（tokens-per-forward / 平均 layer-passes 更省的前提更稳）；（b）每出口独立表不可 scale ⇒ 只作对照臂；（c）须放进以共享 tied 线性读出为 100% 的前沿，并给等参数对照。"
+
+sota_baseline: "early exit 的多出口读出一族（CALM / LayerSkip / MoD，见参照台账 `axes/7-references/`）与逐深度输出头。本地最近邻 = 深度轴 `2.1.1`（跑不跑这层）与本轴 `3.2.1`（单出口的重参数化）。本项既有证据范围见当前conclusion（`.scratch/56-restructure/MAPPING.md` §2 无旧格）。本地锚 = 共享 tied 线性读出（归一为 100%）。"
+
+gap: "2645已有双seed；相对接受率与绝对质量分开，WIDE只是一个参数放法而非参数量的完整因果控制。 当前可引用解释见conclusion及本轮REPORT；旧动机不作为当前已证事实。"
+
 method: "单因素：固定主干与出口数，只改各出口到词表的映射。臂 = {共享 tied 表（stock 式）, 共享表 + 每出口 d×d 变换, 每出口独立线性表, 逐出口低秩变换}。基底恒为 stock decoder-only。"
-validation: "端到端：对照 = 共享 tied 线性读出（归一为 100%）+ 等参数对照；客观判据 = 各出口的 tf@k 与各出口 clean bpc（浅出口该涨 / 该不跌，越 0.014 噪声带）+ 读出参数量（独立表 vocab×d 单列）；口径 = matched-step / 同 token 预算，**墙钟不进判据**；必须不变 = 末层（全深度）质量不劣于 stock、prob0 可用。 判据带（C1 裁决）：tf@k 等率类指标走配对 bootstrap / Wilson 95% CI 为主判；clean bpc 差用 0.014 bpc 带（限配对 Δ、≥5 窗口）、不跨量纲借用。"
-objective_criteria: "该涨：各出口 tf@k（尤其浅出口）；该不跌：末层 clean bpc；必须报：读出参数量（独立表 vocab×d 单独列）；必须不变：prob0 / 软提交仍可用、末层质量不越带；该分开：末层增益归「参数总量」还是「读出结构」——由等参数对照臂（同一笔参数花在主干）按残余 R 与 0.014 带出判"
-falsification: "若逐出口读出相对共享 tied 表不能让浅出口 tf@k 可排序提升（越 0.014 噪声带）⇒ 判逐出口读出在本尺度不必要（共享表够用）；若只有不可 scale 的独立表能提升 ⇒ 判该手段在本形态不实用；若逐出口读出反而损末层质量 ⇒ 判不成立。**等参数对照（P5，第二轮预登记）**：若把同一笔参数给主干能追平逐出口读出（`|Δ_W| > 0.014` 且残余 `|R| ≤ 0.014`）⇒ 判「参数是全部解释」，逐出口读出没有额外收益；若 `|Δ_W| > 0.014` 且 `R > +0.014` ⇒ 判「这笔钱花在主干上更好」；若 `|Δ_W| ≤ 0.014` ⇒ 判「参数不是全部解释」且残余越带。 用哪个带（C1 裁决）：tf@k 等率类指标走配对 bootstrap / Wilson 95% CI 为主判；clean bpc 差用 0.014 bpc 带（限配对 Δ、≥5 窗口）、不跨量纲借用。"
-failure_analysis: "三件事分开记：①**判据定义（判据设计缺陷，不是实验缺陷）**：`tf@k` 是相对全深度出口的接受率，`PE` 把末层加固得最多 ⇒ 即使浅出口绝对质量也变好，相对接受率仍会下降。本项主判因此不能读成「`PE` 让模型变差」，也不能读成「逐出口读出对早退有害」：按早退本义（少跑层换质量），`PE` 的 4 层绝对 bpc 已优于 `T` 的 8 层 ⇒ 可用性变好。本项被否证的是「浅出口的**相对**接受率」，`objective_criteria` 里的「各出口 `tf@k` 该涨」这一条本身就问错了量。②**设计/结构**：本尺度 V=206 < d=256 ⇒ `PE` 的头族（`E·M`）包含任意线性头（单测 T5），`IND` 与它的差别只剩参数化与参数量，不是表达力；因此「换一种出口映射形态」在这条轴上本来就几乎没有额外自由度，可用的杠杆只剩「多给容量」。③**innovation 本身**：逐出口读出的两个承诺——「浅出口更可用」被两 seed 否证（深度 2–4 同向更差）；「值它多付的读出参数与算力」已由第二轮的等参数对照臂回答（参数不是全部解释，残余 −0.0818 / −0.1059 两 seed 同向越带），即增益是「读出位置上的容量」，不是出口 → 词表形态；因此本项按预登记判「不成立」，而不是「机制无效」。④**判据定义（第二轮新增，判据设计缺陷）**：P5 的四分支规则对 `Δ_W` 取了**绝对值** ⇒ 把「等参数对照臂更差」与「参数解释一部分增益」归到同一分支（s1 的 `Δ_W = +0.0248` 落在 `params_explain_part`，而它实际说明这笔钱在主干上什么都没买到）。正确写法是带符号（`Δ_W ≥ −band` 一律归「参数不是解释」），但那要下一轮预登记，本轮按原规则判「分支不可判」，不改判据线。"
-conclusion: "本尺度判「逐出口读出不是**相对接受率**（`tf@k`）的杠杆，而且绝对层数—质量前沿更好」（契约的绑定时刻晚于旧读数，定序不可判，见本文件 `conclusion_review` 与 `prereg_binding.json::readings_existing_at_bind`；判据线文字在：`axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m/README.md` §4 与同目录的 `prereg_binding.json`；两 seed 的判词规则是同目录 `config.json::n2_rule`）。两臂只改「出口 → 词表」：`T` = 共享 tied 表（stock），`PE` = 共享表 + 每个出口一个 256×256 变换（`M_k = I` 起步，起步逐位等于 `T`）；主干逐位相同。**末层质量 `PE` 更好**：clean bpc 1.7513 vs 1.8370（seed 0）、1.7517 vs 1.8328（seed 1），Δ = PE − T = **−0.0857 / −0.0811**（两 seed 同向、各自越 0.014 带 6 倍以上）；**相对接受率 `PE` 更低**：`tf@2 / tf@3 / tf@4` 两 seed 同向下降（−0.0468 / −0.0159、−0.0278 / −0.0207、−0.0204 / −0.0219，每条配对 CI 不含 0；深度 1 只在 seed 0 上升 +0.0082、seed 1 不可分）⇒ 预登记的「浅出口可分且为正」不成立（n=2 的读法是「可分且为负」）。**但 `tf@k` 是相对全深度出口的接受率，不是早退的可用性本义**：按「少跑层换质量」读，`PE` 的 4 层 1.7567 bpc 已优于 `T` 用满 8 层的 1.8370（seed 1 同形 1.7595 vs 1.8328）⇒ 绝对前沿是变好的，被否证的是「相对接受率」这条读数。代价：读出参数 +589,824（9 × 65,536，相对 `T` 的总参数 +8.5%）、每 token 训练算力 +589,824 MACs（9 个出口都算 logits，+7.5%，分母 = `T` 的训练总 7,814,656）、推理期 +65,536 MACs（+0.9%，7,392,768 → 7,458,304）。校准与软提交仍可用（prob0 ECE 0.0028 / 0.0073，容差 0.003 内；出口 argmax 与 tied 基坐标的一致率 0.71 / 0.70 是 `PE` 出口头含 `M_k` 的构造性后果）。按 `atlas/playbook.md` 定律 9 必须与绝对质量一起读：`PE` 在 9 个出口里几乎每一层都更好（唯一例外 seed 0 深度 2 差 0.011、落带内），而末层进步更大 ⇒ **相对**接受率下降。所以它买到的是「多给读出容量」，不是「出口 → 词表形态」的好处；把 `tf@k` 当早退可用性的主判是本判据的设计缺陷（`failure_analysis` ①），不是 `PE` 让模型变差。**参数是不是全部解释：不是**（第二轮等参数对照臂 `WIDE` 已跑，n=2）。`WIDE` = 读出一侧一个参数都不多、把同一笔参数给主干（每层 FFN 隐藏宽 1024 → 1168，+590,976 参数；比 `PE` 的 +589,824 多 1,152 = +0.015% 总参数，方向对对照臂有利；每 token 训练 MACs 8,404,480 与 `PE` **逐位相等**）。读数：末层 clean bpc 在 s0 为 1.8331（只比 `T` 低 **0.0039**，落 0.014 带内）、在 s1 为 1.8576（比 `T` **高 0.0248**，1.8× 带）；`PE` 相对这个等参数对照的残余 R = **−0.0818 / −0.1059**（两 seed 同向、各自越带 **5.8 / 7.6 倍**）⇒ 没有任何一个 seed 显示「同样这笔参数花在主干上能追平 `PE`」，所以**增益只能记在「读出位置上的容量」名下**，不能记成「参数总量是旋钮」（那条旋钮由 `3.1.1` / `3.1.4` 判定；`3.1.4` 的总量斜率外推 +8.5% 只能买到约 0.010 bpc，实测 −0.0039 还在它之内）。**按预登记规则的那一半判词是「分支不可判」**：四分支里 s0 落 `params_not_the_explanation`、s1 落 `params_explain_part`（两 seed 不一致）；所需样本量按预登记近似式算：决定分支的 `Δ_W` 两 seed 均值 +0.0104 落在带内 ⇒ **不存在有限 n** 能把「参数解释」这一读法判成立，而残余 R 的 `n_req = 1`（n=2 已足够）。**必须一起读的限定**：`WIDE` 自己的跨 seed 散布 **0.0245** 是 `T`（0.0042）/ `PE`（0.0004）的 5.8 / 61 倍、也大于种子散布上界 0.0138 ⇒ s1 的 +0.0248 **不得**读成「加宽 FFN 有害」，能说的只有「没有一个 seed 追平 `PE`」；`WIDE` 只代表「FFN 等宽加宽」这一种放法。副判据不越带：`WIDE` 的 prob0 ECE 0.0069 / 0.0064（`T` 0.0062 / 0.0056，差 ≤0.003）、出口 argmax 与 tied 表基一致率 1.0（构造性）、评测重跑逐位一致。**未测**：`IND` / `LR` 两臂、真词表；不外推到 100k 词表（V > d 时 `E·M` 只有 d 维自由度）。"
-conclusion_review: "自评：两臂同批同 seed 同构造路径训练（单测 T1/T3 钉住 `PE` 起步逐位等于 `T`、四臂主干逐位相同），12k 步读数与重测电池（`reeval_bitwise_identical`）逐 seed 落盘。**「契约先于读数」对本项不可判**：`prereg_binding.json::readings_existing_at_bind` 显示绑定那一刻实验根的 `results.json`、四条臂读数（`runs/{T,PE}-s{0,1}-12k/results.json`）与四份 smoke 读数都已存在 ⇒ 判据线与判词规则都写在读到数字之后，`tools/prereg_bind.py --check` 只要求判序锚重跑过。本项的结论成立与否不靠这个定序（判词由 `run.py --aggregate-all` 按 `config.json::n2_rule` 机械生成），但定序本身不成立。读数之后动过的只有判据应用代码的一处单一之家修整（`VARIANCE_BOUND` / `ECE_TOLERANCE` 改读 `config.json`，值未变）。`IND` / `LR` 未跑，故 P4 的第二条否证分支标「未测」而不是「否证」。**第二轮（等参数对照臂）成立的是「判据先于读数」，不是「最终绑定的字节先于读数」**：P5 的四分支规则与实现同由提交 `c199446`（`2026-10-21T12:28:38+08:00`；`git log -S equal_param_branch` 只命中它）落盘，早于 `WIDE` 冒烟（`run_log.txt` 12:28:40 取锁）、12k 训练（12:30:07–12:51:55）与臂级评测（12:57:43–13:04:24）⇒ 判据写在读数之前。`prereg_binding.json` 的 `bound_at` 是**最终**重绑（`1058485`，13:09:51），所以 `readings_existing_at_bind` 里确实含 `results_WIDE_s{0,1}_12k.json`、`runs/WIDE-s{0,1}-12k/results.json` 与 `results.json`——`WIDE` 读数**早于最终重绑**（12k 训练 12:51:55 完成、臂级评测 12:57–13:04 落盘，`bound_at` 13:09:51 ⇒ 早约 6–18 分钟）（此前那句「里只有第一轮的四条臂与四份 smoke」是错的，已按快照改正）。两次重绑都只动 `run.py`（`ed34313` 把 Δ 方向声明改对、`1058485` 加代码哈希），`equal_param_branch` 在三个绑定版本里逐字节相同（sha256 `5bb41742…`），`README.md` / `config.json` 自 `c199446` 起 sha256 未变（三次绑定都是 `3fdd6101…` / `f66c7d25…`）⇒ 判据与规则未被事后调整。最终绑定后 13:09:56–13:15:29 用最终 `run.py` 重跑全部臂级读数：四条非 `WIDE` 臂对 `ed34313` 那版逐键比对，只有 `code_hash_run_py` 变、并新增 `mlp_hidden` 字段，数值逐位相同；`WIDE` 两臂重跑前的字节只留下 `readings_existing_at_bind` 里的 sha256、内容不在仓内 ⇒ 它「重跑前后数字相同」这一句不可从仓内证明（不影响上一条：判据先于读数）。另外四条**训练产物**（`runs/{T,PE}-s{0,1}-12k/results.json`）自绑定以来字节未变 ⇒ 按工具语义属 `predate`（定序不可判），它们无代码哈希、也不是判词用的臂级读数（判词只用 `results_<臂>_s<种子>_12k.json`），已逐条登记在 `harness/prereg_debt.tsv`。**两 seed 分支不一致已按规则判「不可判」**，没有取平均掩盖，也没有把 `WIDE` s1 的 +0.0248 当成「加宽 FFN 有害」；判据缺陷（分支取绝对值）已写进 `failure_analysis` ④ 并列入 roadmap 的下一轮预登记。**自评的保留**：`WIDE` 的跨 seed 散布 0.0245 大于种子散布上界 0.0138，所以「主干花这笔钱」这一膝只到「没有一个 seed 追平 PE」为止；「参数不是全部解释」这条由残余 R 两 seed 同向越带支撑，`n_req = 1`。独立复核未做（执行方不自评）。"
+validation: "同时报告各出口绝对质量与相对全深度一致率；WIDE只测试一种参数资源放法，残余R不是读出结构或参数总量的因果识别。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。 各出口bpc、一致率和ECE分别使用对应量纲及不确定性；不把0.014 bpc带用作率类阈值。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。各出口bpc及相对全深度一致率分别评估；当前WIDE仅一种等参数资源配置，不把该配置的差异解释成任意读出结构的因果效应。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+
+objective_criteria: "同时报告各出口绝对质量与相对全深度一致率；WIDE只测试一种参数资源放法，残余R不是读出结构或参数总量的因果识别。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：同时报告各出口绝对质量与相对全深度一致率；WIDE只测试一种参数资源放法，残余R不是读出结构或参数总量的因果识别。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
+failure_analysis: "旧失败只针对浅出口相对接受率目标；末层和绝对浅层质量同时改善。WIDE比较一种等名义参数资源放法，不充分识别参数量、有效容量或读出位置因果。历史四分支的推理缺口不能由更多seed自动补齐。"
+
+conclusion: "支持分开的两条窄结论：2645两seed PE末层相对T改善−0.0857/−0.0811，浅层相对末层的tf@2/3/4下降；tf是与本模型全深度预测的一致率，不是绝对质量。PE四层1.7567/1.7595已优于T八层1.8370/1.8328，因此“早退可用性普遍有害”不成立，旧否证只对应相对接受率目标。等参数WIDE只是一个资源放法，不证明所有主干加参无用；V=206与最终出口变化限制外推。 审计证据见 .scratch/2026-11-13-deep-audit/depth-routing/REPORT.md；本轮静态深审已获REVIEW-6独立接受，不代表新模型复现或机制普遍终判。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
 laws:
   - 9
   - 10
-cost_rows:
-  - law: 9
-    change: 多出口时每个出口各自映射到词表（共享表 + 每出口 d×d 变换）对共享 tied 表
-    touches_trunk: false
-    metric: clean bpc Δ（逐出口读出 − 共享 tied 表；正 = 更差；两 seed 同向且各自越 0.014 带）
-    delta: '-0.0857'
-    delta_direction: arm_minus_comparator
-    comparator: 共享 tied 线性读出（stock；同批同 seed 重训的 T 臂）
-    scale: 13M / 8L / 9 出口 / T=256 / 12k 步 / 98.3M token / 20 批配对 / seed 0 与 seed 1
-    boundary: 绝对前沿更好：末层 seed 1 = −0.0811，且 4 层 1.7567 已优于共享表用满 8 层 1.8370；同一对臂的浅出口 tf@2..4
-      两 seed 同向下降只否证「相对接受率」这条读数，不得读成「逐出口读出让早退不可用」。代价是读出参数 +589,824
-      （相对 T +8.5%）与每 token 训练算力 +589,824 MACs（+7.5%）；第二轮的等参数对照臂已把这笔钱改给主干（law 10 行）：没有一个 seed 追平它 ⇒ 可作「读出容量」的采纳理由，但不得记成「参数总量是旋钮」
-    source: axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m/analysis.md
-  - law: 10
-    change: 多出口时把读出参数额改给主干（每层 FFN 隐藏宽 1024 → 1168，+590,976 参数），读出仍为共享 tied 表
-    touches_trunk: true
-    metric: "clean bpc Δ（等参数主干对照臂 WIDE − 共享 tied 表 T；正 = 对照臂更差；两 seed 落点不同符号，不得只引一个 seed）"
-    delta: '+0.0248'
-    delta_direction: arm_minus_comparator
-    comparator: 共享 tied 线性读出（stock；同批同 seed 重训的 T 臂）
-    scale: 13M / 8L / 9 出口 / T=256 / 12k 步 / seed 0 与 seed 1（训练期每 token MACs 与 PE 逐位相等 = 8,404,480）
-    boundary: 这一行只覆盖「把同一笔参数花在 FFN 等宽加宽」这一种放法；两 seed 分别 −0.0039（s0，落 0.014 带内）与 +0.0248（s1），
-      且该臂跨 seed 散布 0.0245 大于种子散布上界 0.0138 ⇒ 不得读成「加宽 FFN 有害」，也不得读成「主干多参数无收益」；
-      两边都成立的只有「没有一个 seed 追平 PE 的 −0.0857 / −0.0811」
-    source: axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m/analysis.md
+cost_rows: [{"law": 9, "change": "多出口时每个出口各自映射到词表（共享表 + 每出口 d×d 变换）对共享 tied 表", "touches_trunk": false, "metric": "clean bpc Δ（逐出口读出PE − 共享tied表T；正 = 实验更差）", "delta": "-0.0857", "delta_direction": "arm_minus_comparator", "comparator": "共享 tied 线性读出（stock；同批同 seed 重训的 T 臂）", "scale": "13M / 8L / 9 出口 / T=256 / 12k 步 / 98.3M token / 20 批配对 / seed 0 与 seed 1", "boundary": "仅2645 PE/T给定出口与小词表；绝对质量及相对一致率分开，WIDE是另一种资源放法而非容量原因的充分控制。 当前解释仅由本项conclusion/argument持有。", "source": "axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m/analysis.md"}, {"law": 10, "change": "多出口时把读出参数额改给主干（每层 FFN 隐藏宽 1024 → 1168，+590,976 参数），读出仍为共享 tied 表", "touches_trunk": true, "metric": "clean bpc Δ（主干FFN加宽WIDE − 共享tied表T；正 = 实验更差）", "delta": "+0.0248", "delta_direction": "arm_minus_comparator", "comparator": "共享 tied 线性读出（stock；同批同 seed 重训的 T 臂）", "scale": "13M / 8L / 9 出口 / T=256 / 12k 步 / seed 0 与 seed 1（训练期每 token MACs 与 PE 逐位相等 = 8,404,480）", "boundary": "仅WIDE把参数额放在FFN等宽加宽的一种做法；跨seed落点不同，不推主干加参无益、读出位置必优或参数总量定因。 当前解释仅由本项conclusion/argument持有。", "source": "axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m/analysis.md"}]
+
 experiments:
   - "axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m"
-argument: "多出口模型里，读出是最容易被忽略的耦合点：共享一张 tied 表时所有出口被同一条「概率 = 状态在 embedding 基的坐标」约束；逐出口读出正是解这个耦合的候选。判据必须看**浅出口**（早退真正用到的那个），而不是只看末层；独立表虽可能有效但 vocab×d 不可 scale，故单列参数量并把「是否能 scale」当采纳门槛。跑层数归深度轴 `2.1.1`，本项只判出口→词表的形态。第二轮再补一环：本项第一轮的增益在等参数对照缺位下只能记成「多给容量」，而「多给容量」本身有两种来源（参数总量 vs 容量摆放位置）——用「把同一笔参数给主干」的臂把两者分开（`harness/SCHEMA.md` §15 的等参数对照，引擎已有的 `mlp_hidden_sched` 开关，0 新码），再按预登记的 0.014 带对 `Δ_W` 与残余 R 出判：`|Δ_W| ≤ 带` 即「参数总量买不到」。"
-gaps:
-  - "等参数对照臂只覆盖一种放法：`WIDE` 把同一笔参数花在每层 FFN 等宽加宽（+144 隐藏宽）；加层、加宽 `d_model`、加宽 attention 未测，故「参数不是全部解释」不得读成「主干多参数一律无用」（≈ 2 臂 × 12 min GPU，须新契约）"
-  - "`WIDE` 的跨 seed 散布 0.0245 大于种子散布上界 0.0138 ⇒「主干花这笔钱落带内还是更差」这一膝要更多 seed（补 seed 2/3 ≈ 2 臂 × 12 min GPU）；它不影响「参数不是全部解释」（残余 R 两 seed 同向越带、`n_req = 1`）"
-  - "`IND`（每出口独立表）与 `LR`（每出口低秩校正）两臂未跑 ⇒ 预登记否证线的第二条（只有不可 scale 的独立表能提升）无本地读数"
-  - "真词表（100k+）不可判：V > d 时 `PE` 的表达力优势消失，本项结论只覆盖 V=206"
-  - "出口数与出口位置固定为「每层 + 全深度」（9 个）：出口数对结论的影响未测；「跑哪几层 / 退不退」归 `2.1.1`"
-  - "推理期早退调度（真实 tokens-per-forward 与墙钟）不在本项：本项只判「出口 → 词表」的形态"
+argument: "2645绝对质量与相对接受率可反向，WIDE仅一种资源放法。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
+gaps: ["出口位置、词表规模和资源放法影响未充分覆盖；WIDE不是完整因果控制。", "当前需区分相对接受率目标与绝对少层质量；已有双seed结果不授权新模型。"]
+
 cost_model: "等效理论量：每出口加 d×d 变换 ⇒ 每 token 每出口约 +2·d² 出口 FLOPs（在出口处，不重跑主干，layer-passes 每 token 不增加）；独立表参数量 = 出口数 × vocab × d（不可 scale，单列）；tokens-per-forward 每步 1。考虑 pipelining：出口读出在每步结束时对该出口已算出的隐藏态做一次映射，不引入额外顺序依赖。"
 
 role_map:
@@ -62,34 +44,13 @@ role_map:
   reviewer: "axis3-reviewer（fresh 独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "tree-integrator（研究树 integrator；本轴合并与跨轴一致性核对由 axis3-lead 代行）"
 
-milestone:
-  output: "一份「逐出口读出」判决包：{共享 tied, 共享 + 每出口 d×d, 每出口独立表, 逐出口低秩} 在 13M matched-step 下的各出口 tf@k + 末层 clean bpc + 读出参数量，对照共享 tied 线性读出（stock），**再加一支等参数对照臂（把读出参数额给主干）与原始两臂同入口同判据比**，含 n≥2。"
-  acceptance: "各出口 tf@k 齐备；逐出口读出相对共享表让浅出口 tf@k 可分（越噪声带）或明确「不可分」；独立表参数量单列并给出可否 scale 判定；末层质量不越带；**等参数对照臂把「参数总量」这个解释分开，结论明确回答参数是不是全部解释（若不是，报残余与是否越 0.014 带；若不可判，报所需样本量）**；结论不越尺度外推。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。2645绝对质量与相对接受率可反向，WIDE仅一种资源放法。", "acceptance": "当前/后续验收：2645绝对质量与相对接受率可反向，WIDE仅一种资源放法。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "逐出口读出最小判决（含末层质量与参数量对照列）"
-    goal: "判定多出口时每个出口是否需要独立/轻量的读出映射"
-    means: "13M、固定主干与出口数，{共享 tied, 共享+d×d, 独立表, 低秩} 四臂，报各出口 tf@k + 末层 bpc + 读出参数量"
-    acceptance: "四臂预算对齐；浅出口 tf@k 有/无越噪声带差异，二选一明确；末层质量与参数量列齐备"
-    evidence: "axes/3-width/3.2.2-per-exit-readout/experiments/"
-    review: "跑完另派 fresh 复核（`harness/SCHEMA.md` §14/§14b）"
-    status: "被否证"
-  - id: "WP2"
-    what: "等参数对照臂：把 `PE` 多出的读出参数（589,824，相对 `T` +8.5%）改为给主干 FFN 隐藏宽，回答「参数是不是全部解释」"
-    goal: "把「多给容量」与「读出结构本身」分开：同一笔参数花在主干上能不能复现 `PE` 的末层增益"
-    means: "新臂 `WIDE` = stock tied 读出 + 每层 FFN 隐藏宽 1024 → 1168（`mlp_hidden_sched`，引擎既有开关）；seed 0/1 各一臂，同入口（`run.py`）、同电池、同 0.014 带与同 n=2 规则；预登记 P5 四分支规则（`config.json::p5_rule`）与其实现（`run.py::equal_param_branch`）在 `WIDE` 任何读数之前已提交（`c199446`），最终重绑之后再用最终代码重跑同一读数"
-    acceptance: "判据先于读数（`prereg_binding.json`）：P5 四分支规则与实现由 `c199446`（12:28:38）落盘，早于 `WIDE` 全部读数（冒烟 12:28:40 起）；最终绑定（`1058485`，13:09:51）晚于 `WIDE` 读数，其后用最终 `run.py` 重跑同一读数；`WIDE` 参数增量 590,976（比 `PE` 多 1,152 = +0.015% 总参数）且训练期每 token MACs 与 `PE` 逐位相等（单测 `T9`）；两 seed 读数齐备，判词只由 0.014 带与符号定；结论明确回答「参数是不是全部解释」，否则报残余与是否越带，分支不一致时报所需样本量"
-    evidence: "axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m"
-    review: "与 WP1 同一轮 fresh 复核（`harness/SCHEMA.md` §14/§14b，复核排在 writer 停止之后）"
-    status: "已完成"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2645绝对质量与相对接受率可反向，WIDE仅一种资源放法。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2645绝对质量与相对接受率可反向，WIDE仅一种资源放法。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[0].acceptance。", "evidence": "axes/3-width/3.2.2-per-exit-readout/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "被否证"}, {"id": "WP2", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[1].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2645绝对质量与相对接受率可反向，WIDE仅一种资源放法。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[1].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2645绝对质量与相对接受率可反向，WIDE仅一种资源放法。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[1].acceptance。", "evidence": "axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.2.work_packages[1].review。当前使用本项conclusion与本轮审计来源。", "status": "已完成"}]
 
-roadmap:
-  - "独立复核这一格的判词与读数（执行方不自评）"
-  - "补 `IND` / `LR` 两臂以闭合 P4 的第二条否证分支"
-  - "下一轮先把 P5 的分支规则改成带符号（`Δ_W` 不取绝对值）再预登记：本轮的四分支把「对照臂更差」误归成「参数解释一部分」（`failure_analysis` ④）"
-  - "`WIDE` 的第三/第四个 seed：它的跨 seed 散布 0.0245 大于种子散布上界 0.0138 ⇒「主干花这笔钱到底落带内还是更差」需更多 seed（只影响那一膝的符号，不影响「参数不是全部解释」）"
+roadmap: ["当前处理：已取得PE/T/WIDE双seed，按conclusion分开解读质量与相对一致率；不将更多seed当成参数因果归因的充分补救。", "独立资源放法和大词表差异没有当前执行授权。"]
 
-status: "被否证"
+status: "judged"
+
 started: "2026-10-13T10:57:34+08:00"
 ended: "2026-10-21T13:05:00+08:00"

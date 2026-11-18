@@ -21,10 +21,10 @@
 
 ## 汇总（生成时统计）
 
-- 规模：实验 **142** 个（`axes/**/experiments/*`），run 条目 **532** 个（423 个是 run 子目录或前缀组，109 个是**实验级汇总（不是 run 目录）**，即实验自己那一行「.」；有 run 产物的实验 114 个）。
+- 规模：实验 **144** 个（`axes/**/experiments/*`），run 条目 **536** 个（427 个是 run 子目录或前缀组，109 个是**实验级汇总（不是 run 目录）**，即实验自己那一行「.」；有 run 产物的实验 115 个）。
 
-- 三态分布（按**实验**计数，与上一段的 run 条目是两种计数）：`reproducible`（克隆内可重算）**0** 个、`rebuildable_only`（只能重训得到同类结果）**109** 个、`not_reproducible`（不可重建）**33** 个。
-- 入库权重：**0** 个 `.pt`（`*.pt` 被 `.gitignore` 排除）；有落盘 `results*.json` 的实验 110 个。
+- 三态分布（按**实验**计数，与上一段的 run 条目是两种计数）：`reproducible`（克隆内可重算）**0** 个、`rebuildable_only`（只能重训得到同类结果）**110** 个、`not_reproducible`（不可重建）**34** 个。
+- 入库权重：**0** 个 `.pt`（`*.pt` 被 `.gitignore` 排除）；有落盘 `results*.json` 的实验 114 个。
 
 ## 这个克隆重建不了什么
 
@@ -138,6 +138,7 @@
 | [2621-per-depth-readout-13m](../axes/3-width/3.2.1-readout-reparam/experiments/2621-per-depth-readout-13m/) | [3.2.1-readout-reparam](../axes/3-width/3.2.1-readout-reparam/project.yaml) | ✓ | ✓ | ✓ | 3 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | `arms.perdepth.wall_min` = 29.08 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
 | [2645-per-exit-readout-13m](../axes/3-width/3.2.2-per-exit-readout/experiments/2645-per-exit-readout-13m/) | [3.2.2-per-exit-readout](../axes/3-width/3.2.2-per-exit-readout/project.yaml) | ✓ | ✓ | ✓ | 19 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `train_depth_ar`） |
 | [2643-tied-untied-13m](../axes/3-width/3.2.3-tied-untied/experiments/2643-tied-untied-13m/) | [3.2.3-tied-untied](../axes/3-width/3.2.3-tied-untied/project.yaml) | ✓ | ✓ | ✓ | 4 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `train_depth_ar`） |
+| [20261112-router-gradient-probe](../axes/4-moe/4.1-sparse-experts/experiments/20261112-router-gradient-probe/) | [4.1-sparse-experts](../axes/4-moe/4.1-sparse-experts/project.yaml) | ✓ | — | — | 0 | — | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `not_reproducible` | 有入口脚本 `run.py`，但仓内无 `results*.json` |
 | [2610-moe-arm-ledger-13m](../axes/4-moe/4.1-sparse-experts/experiments/2610-moe-arm-ledger-13m/) | [4.1-sparse-experts](../axes/4-moe/4.1-sparse-experts/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | `analysis.md`「…墙钟，仅记录、不入判据）：探针 19:29:03 启动、19:52:23 完成（…」 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
 | [2611-moe-topk-vs-dense-same-active-macs-13m](../axes/4-moe/4.1-sparse-experts/experiments/2611-moe-topk-vs-dense-same-active-macs-13m/) | [4.1-sparse-experts](../axes/4-moe/4.1-sparse-experts/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 tools/prereg_bind.py axes/4-moe/4.1-sparse-experts/experiments/2611-moe-topk-vs-dense-same-active-macs-13m`（README.md 的复现小节） | `arm_table.dense-B0-s0.wall_minutes` = 4.03 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `train_depth_ar`） |
 | [2614-kv-quant-eval-13m](../axes/5-quant/5.1-kv-quant/experiments/2614-kv-quant-eval-13m/) | [5.1-kv-quant](../axes/5-quant/5.1-kv-quant/project.yaml) | ✓ | ✓ | ✓ | 2 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | `cost.wall_minutes` = 0.885 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
@@ -149,7 +150,7 @@
 | [2642-kv-same-byte-frontier](../axes/5-quant/5.1-kv-quant/experiments/2642-kv-same-byte-frontier/) | [5.1-kv-quant](../axes/5-quant/5.1-kv-quant/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 frontier_ledger.py`（入口脚本 `frontier_ledger.py`，README 未给复现小节） | — | `rebuildable_only` | 代码引用不入库的产物：`axes/6-predict/6.2-speculative-decoding/experiments/2610-frozen-trunk-jumphead-13m/trunk.pt`、`axes/7-references/experiments/W3-kv-head-sharing/2616-gqa-mqa-13m/runs/mha-12k-s0/model.pt`、`axes/7-references/experiments/W3-kv-head-sharing/2616-gqa-mqa-13m/runs/gqa-12k-s0/model.pt`（克隆里不存在，需先重训/自取） |
 | [2651-weight-quant-13m](../axes/5-quant/5.2-weight-quant/experiments/2651-weight-quant-13m/) | [5.2-weight-quant](../axes/5-quant/5.2-weight-quant/project.yaml) | ✓ | ✓ | ✓ | 2 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | `config.cost.gpu_wall_budget_min` = 30 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
 | [2652-act-quant-13m](../axes/5-quant/5.3-activation-quant/experiments/2652-act-quant-13m/) | [5.3-activation-quant](../axes/5-quant/5.3-activation-quant/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | `config.cost.gpu_wall_budget_min` = 30 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
-| [2656-lowrank-vs-headshare-13m](../axes/5-quant/5.4-low-rank/experiments/2656-lowrank-vs-headshare-13m/) | [5.4-low-rank](../axes/5-quant/5.4-low-rank/project.yaml) | ✓ | — | — | 5 | — | `python3 .../run_arms.py --include-optional`（README.md 的复现小节） | — | `not_reproducible` | 有入口脚本 `gpu_lock.py`，但仓内无 `results*.json` |
+| [2656-lowrank-vs-headshare-13m](../axes/5-quant/5.4-low-rank/experiments/2656-lowrank-vs-headshare-13m/) | [5.4-low-rank](../axes/5-quant/5.4-low-rank/project.yaml) | ✓ | — | ✓ | 5 | 否（`*.pt` 不入库） | `python3 .../run_arms.py --include-optional`（README.md 的复现小节） | — | `not_reproducible` | 嵌套读数已入库，但配置 / 执行来源尚不能完整核实 |
 | [2664-lowrank-vs-quant-13m](../axes/5-quant/5.4-low-rank/experiments/2664-lowrank-vs-quant-13m/) | [5.4-low-rank](../axes/5-quant/5.4-low-rank/project.yaml) | ✓ | ✓ | ✓ | 30 | 否（`*.pt` 不入库） | `python3 axes/5-quant/5.4-low-rank/experiments/2664-lowrank-vs-quant-13m/run.py`（README.md 的复现小节） | `analysis.md`「…墙钟 8.23–10.07 min…」 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
 | [2653-fp8-vs-int8-13m](../axes/5-quant/5.5-fp8-head-dim/experiments/2653-fp8-vs-int8-13m/) | [5.5-fp8-head-dim](../axes/5-quant/5.5-fp8-head-dim/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | `cost.wall_seconds` = 341.72 | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
 | [2655-fp8-hd64-head-dim](../axes/5-quant/5.5-fp8-head-dim/experiments/2655-fp8-hd64-head-dim/) | [5.5-fp8-head-dim](../axes/5-quant/5.5-fp8-head-dim/project.yaml) | ✓ | ✓ | ✓ | 4 | 否（`*.pt` 不入库） | `python3 f5_anchor_2653_precision.py`（入口脚本 `f5_anchor_2653_precision.py`，README 未给复现小节） | `cost.wall_seconds` = 663.23 | `rebuildable_only` | `f5_anchor_2653_precision.py` 触训练 / 语料 / CUDA（命中 `load_enwik8`） |
@@ -172,14 +173,15 @@
 | [2675-second-tree-13m](../axes/6-predict/6.2-speculative-decoding/experiments/2675-second-tree-13m/) | [6.2-speculative-decoding](../axes/6-predict/6.2-speculative-decoding/project.yaml) | ✓ | — | — | 0 | — | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `not_reproducible` | 有入口脚本 `run.py`，但仓内无 `results*.json` |
 | [2674-mdiffusion-13m](../axes/6-predict/6.3.1-diffusion/experiments/2674-mdiffusion-13m/) | [6.3.1-diffusion](../axes/6-predict/6.3.1-diffusion/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `torch.cuda`） |
 | [2671-padfill-13m](../axes/6-predict/6.3.2-pad-fill/experiments/2671-padfill-13m/) | [6.3.2-pad-fill](../axes/6-predict/6.3.2-pad-fill/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `rebuildable_only` | `padfill.py` 触训练 / 语料 / CUDA（命中 `pathlm.data`） |
+| [20261113-position-alignment-pilot](../axes/6-predict/6.3.3-latent-regression/experiments/20261113-position-alignment-pilot/) | [6.3.3-latent-regression](../axes/6-predict/6.3.3-latent-regression/project.yaml) | ✓ | ✓ | ✓ | 4 | 否（`*.pt` 不入库） | `见 evidence/raw/evaluate-s0.launch.json::argv（本机路径需适配）`（实际入口 `train_backend.py`；launch argv 与 results code_hashes 一致，非无参数命令） | — | `rebuildable_only` | `train_backend.py` 触训练 / 语料 / CUDA（命中 `torch.cuda`）；代码引用不入库的产物：`.scratch/2026-11-13-deep-audit/data-restoration/result.json`（克隆里不存在，需先重训/自取） |
 | [2660-latentreg-vs-disc-13m](../axes/6-predict/6.3.3-latent-regression/experiments/2660-latentreg-vs-disc-13m/) | [6.3.3-latent-regression](../axes/6-predict/6.3.3-latent-regression/project.yaml) | ✓ | ✓ | ✓ | 3 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `rebuildable_only` | `draftverify.py` 触训练 / 语料 / CUDA（命中 `torch.cuda`） |
 | [2670-freerun-bpc-13m](../axes/6-predict/6.3.3-latent-regression/experiments/2670-freerun-bpc-13m/) | [6.3.3-latent-regression](../axes/6-predict/6.3.3-latent-regression/project.yaml) | ✓ | ✓ | ✓ | 1 | 否（`*.pt` 不入库） | `python3 run.py`（入口脚本 `run.py`，README 未给复现小节） | — | `rebuildable_only` | `run.py` 触训练 / 语料 / CUDA（命中 `torch.cuda`） |
 | [2523e-fill-variants](../axes/6-predict/6.4-training-fill/experiments/2523e-fill-variants/) | [6.4-training-fill](../axes/6-predict/6.4-training-fill/project.yaml) | ✓ | — | — | 0 | — | `命令未在仓内声明` | — | `not_reproducible` | 仓内无入口脚本（只有 README.md） |
 | [2672-fill-n2-13m](../axes/6-predict/6.4-training-fill/experiments/2672-fill-n2-13m/) | [6.4-training-fill](../axes/6-predict/6.4-training-fill/project.yaml) | ✓ | ✓ | ✓ | 7 | 否（`*.pt` 不入库） | `bash run_all.sh`（入口脚本 `run_all.sh`，README 未给复现小节） | — | `rebuildable_only` | `config_match.py` 触训练 / 语料 / CUDA（命中 `train_depth_ar`） |
 | [A2-full-attention](../axes/7-references/experiments/A2-full-attention/) | 7-references | ✓ | — | — | 0 | — | `命令未在仓内声明` | — | `not_reproducible` | 仓内无入口脚本（只有 2502-engine-m0-probe/README.md, 2504-m1-first-runs/README.md, 2516-rung4-scale-100m/README.md, 2519-asymptotic-tax/README.md, README.md） |
 | [A8-positional-semantics](../axes/7-references/experiments/A8-positional-semantics/) | 7-references | ✓ | — | — | 0 | — | `命令未在仓内声明` | — | `not_reproducible` | 仓内无入口脚本（只有 README.md） |
-| [R7-existing-early-exit](../axes/7-references/experiments/R7-existing-early-exit/) | 7-references | ✓ | — | — | 1 | — | `python3 2623-standard-early-exit-13m/audit_numbers.py`（入口脚本 `2623-standard-early-exit-13m/audit_numbers.py`，README 未给复现小节） | — | `not_reproducible` | 有入口脚本 `2623-standard-early-exit-13m/audit_numbers.py`，但仓内无 `results*.json` |
-| [W3-kv-head-sharing](../axes/7-references/experiments/W3-kv-head-sharing/) | 7-references | ✓ | — | — | 2 | — | `python3 2616-gqa-mqa-13m/reconcile_numbers.py`（入口脚本 `2616-gqa-mqa-13m/reconcile_numbers.py`，README 未给复现小节） | — | `not_reproducible` | 有入口脚本 `2616-gqa-mqa-13m/reconcile_numbers.py`，但仓内无 `results*.json` |
+| [R7-existing-early-exit](../axes/7-references/experiments/R7-existing-early-exit/) | 7-references | ✓ | — | ✓ | 1 | 否（`*.pt` 不入库） | `python3 2623-standard-early-exit-13m/audit_numbers.py`（入口脚本 `2623-standard-early-exit-13m/audit_numbers.py`，README 未给复现小节） | — | `not_reproducible` | 嵌套读数已入库，但配置 / 执行来源尚不能完整核实 |
+| [W3-kv-head-sharing](../axes/7-references/experiments/W3-kv-head-sharing/) | 7-references | ✓ | — | ✓ | 2 | 否（`*.pt` 不入库） | `python3 2616-gqa-mqa-13m/reconcile_numbers.py`（入口脚本 `2616-gqa-mqa-13m/reconcile_numbers.py`，README 未给复现小节） | — | `not_reproducible` | 嵌套读数已入库，但配置 / 执行来源尚不能完整核实 |
 | [2523b-shallow-weight-sweep](../axes/8-engineering/experiments/2523b-shallow-weight-sweep/) | 8-engineering | ✓ | — | — | 0 | — | `命令未在仓内声明` | — | `not_reproducible` | 仓内无入口脚本（只有 README.md） |
 | [2508-tts-probes](../axes/9-backlog/9.1-selector-scheduling/experiments/2508-tts-probes/) | [9.1-selector-scheduling](../axes/9-backlog/9.1-selector-scheduling/project.yaml) | ✓ | — | — | 0 | — | `命令未在仓内声明` | — | `not_reproducible` | 仓内无入口脚本（只有 README.md） |
 | [2514-allocator-selectivity](../axes/9-backlog/9.1-selector-scheduling/experiments/2514-allocator-selectivity/) | [9.1-selector-scheduling](../axes/9-backlog/9.1-selector-scheduling/project.yaml) | ✓ | — | — | 0 | — | `命令未在仓内声明` | — | `not_reproducible` | 仓内无入口脚本（只有 README.md） |
@@ -207,7 +209,8 @@
 | [2506-m2-element-tax-law](../axes/2-depth/2.1.2-skipping/experiments/2506-m2-element-tax-law/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
 | [2509-m3-composition-law](../axes/2-depth/2.1.2-skipping/experiments/2509-m3-composition-law/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
 | [2525-tax-attribution](../axes/3-width/3.1.1-uniform-narrowing/experiments/2525-tax-attribution/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
-| [2656-lowrank-vs-headshare-13m](../axes/5-quant/5.4-low-rank/experiments/2656-lowrank-vs-headshare-13m/) | 落盘数字：仓内没有 `results.json` / `results_*.json`，没有可重跑的对照基准 | 有入口脚本 `gpu_lock.py`，但仓内无 `results*.json` |
+| [20261112-router-gradient-probe](../axes/4-moe/4.1-sparse-experts/experiments/20261112-router-gradient-probe/) | 落盘数字：仓内没有 `results.json` / `results_*.json`，没有可重跑的对照基准 | 有入口脚本 `run.py`，但仓内无 `results*.json` |
+| [2656-lowrank-vs-headshare-13m](../axes/5-quant/5.4-low-rank/experiments/2656-lowrank-vs-headshare-13m/) | `smoke/engine201/mha-201step/results.json`：缺少非空 resolved_config；`smoke/engine50/mha-50step/results.json`：缺少非空 resolved_config；`smoke/latent0_201/mha-201step/results.json`：缺少非空 resolved_config；`smoke/latent0_50/mha-50step/results.json`：缺少非空 resolved_config；`smoke/mla128/mla-c128-50step/results.json`：缺少非空 resolved_config | 嵌套读数已入库，但配置 / 执行来源尚不能完整核实 |
 | [2617-prior-art-hybrid-kv](../axes/5-quant/5.6-window-quant-retrieval/experiments/2617-prior-art-hybrid-kv/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 PRIOR_ART.md） |
 | [2510-gap-sweep-b2-c1m](../axes/6-predict/6.2-speculative-decoding/experiments/2510-gap-sweep-b2-c1m/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 MODEL.md, README.md, analysis.md, controls/README.md, prereg_binding.json, results.json） |
 | [2512-overnight-causal-chain](../axes/6-predict/6.2-speculative-decoding/experiments/2512-overnight-causal-chain/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
@@ -217,8 +220,8 @@
 | [2523e-fill-variants](../axes/6-predict/6.4-training-fill/experiments/2523e-fill-variants/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
 | [A2-full-attention](../axes/7-references/experiments/A2-full-attention/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 2502-engine-m0-probe/README.md, 2504-m1-first-runs/README.md, 2516-rung4-scale-100m/README.md, 2519-asymptotic-tax/README.md, README.md） |
 | [A8-positional-semantics](../axes/7-references/experiments/A8-positional-semantics/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
-| [R7-existing-early-exit](../axes/7-references/experiments/R7-existing-early-exit/) | 落盘数字：仓内没有 `results.json` / `results_*.json`，没有可重跑的对照基准 | 有入口脚本 `2623-standard-early-exit-13m/audit_numbers.py`，但仓内无 `results*.json` |
-| [W3-kv-head-sharing](../axes/7-references/experiments/W3-kv-head-sharing/) | 落盘数字：仓内没有 `results.json` / `results_*.json`，没有可重跑的对照基准 | 有入口脚本 `2616-gqa-mqa-13m/reconcile_numbers.py`，但仓内无 `results*.json` |
+| [R7-existing-early-exit](../axes/7-references/experiments/R7-existing-early-exit/) | `2623-standard-early-exit-13m/results.json`：缺少非空 resolved_config | 嵌套读数已入库，但配置 / 执行来源尚不能完整核实 |
+| [W3-kv-head-sharing](../axes/7-references/experiments/W3-kv-head-sharing/) | `2616-gqa-mqa-13m/results.json`：缺少非空 resolved_config；`2616-gqa-mqa-13m/results_eval_run1.json`：缺少非空 resolved_config；`2616-gqa-mqa-13m/results_eval_run2.json`：缺少非空 resolved_config；`2616-gqa-mqa-13m/smoke/results.json`：缺少非空 resolved_config | 嵌套读数已入库，但配置 / 执行来源尚不能完整核实 |
 | [2523b-shallow-weight-sweep](../axes/8-engineering/experiments/2523b-shallow-weight-sweep/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
 | [2508-tts-probes](../axes/9-backlog/9.1-selector-scheduling/experiments/2508-tts-probes/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
 | [2514-allocator-selectivity](../axes/9-backlog/9.1-selector-scheduling/experiments/2514-allocator-selectivity/) | 入口脚本：仓内没有任何 `.py` / `.sh` 入口，无法重跑 | 仓内无入口脚本（只有 README.md） |
@@ -686,6 +689,7 @@ probe          探针 jsonl 已入库（活性 / 生成质量类判据）
 | 2643-tied-untied-13m | PR_s0 | ✓ | — | — | — | — |
 | 2643-tied-untied-13m | T_s0 | ✓ | — | — | — | — |
 | 2643-tied-untied-13m | U_s0 | ✓ | — | — | — | — |
+| [20261112-router-gradient-probe](../axes/4-moe/4.1-sparse-experts/experiments/20261112-router-gradient-probe/) | — | — | — | — | — | 仓内没有 run 产物 |
 | 2610-moe-arm-ledger-13m | . | ✓ | — | — | — | — |
 | 2611-moe-topk-vs-dense-same-active-macs-13m | . | ✓ | — | — | — | — |
 | 2614-kv-quant-eval-13m | . | ✓ | — | — | — | — |
@@ -769,6 +773,10 @@ probe          探针 jsonl 已入库（活性 / 生成质量类判据）
 | [2675-second-tree-13m](../axes/6-predict/6.2-speculative-decoding/experiments/2675-second-tree-13m/) | — | — | — | — | — | 仓内没有 run 产物 |
 | 2674-mdiffusion-13m | . | ✓ | — | 2 | — | — |
 | 2671-padfill-13m | . | ✓ | — | 10 | — | — |
+| 20261113-position-alignment-pilot | evidence/raw/evaluate-s0 | ✓ | — | — | — | — |
+| 20261113-position-alignment-pilot | evidence/raw/head-s0 | ✓ | — | — | — | — |
+| 20261113-position-alignment-pilot | evidence/raw/smoke-s0 | ✓ | — | — | — | — |
+| 20261113-position-alignment-pilot | evidence/raw/teacher-s0 | ✓ | — | — | — | — |
 | 2660-latentreg-vs-disc-13m | . | ✓ | — | 8 | — | — |
 | 2660-latentreg-vs-disc-13m | second-backbone-13m_s1 | ✓ | — | 6 | — | — |
 | 2660-latentreg-vs-disc-13m | second-k4-13m_s0 | ✓ | — | 12 | — | — |

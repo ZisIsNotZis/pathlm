@@ -1,21 +1,20 @@
-# 研究项 SSOT：契约见 harness/research-schema.md，布局见 docs/structure.md §12。
+# 当前科学契约；旧预登记原文见本轮rework-preimages.json，原绑定/读数不改。
 id: "1.1.4.2"
 axis: "1 时间轴"
 title: "压缩：摘要槽 / 低秩投影 / pooling"
 dir: "axes/1-time/1.1.4.2-compression"
-
-purpose: "把可丢弃的前缀压成更小的载体（摘要槽 / 低秩投影 / pooling），在给定每位置内存字节预算下尽量保住质量与可检索性。"
-innovation: "相对普通 decoder-only transformer：把历史 KV 用低秩投影 / 摘要槽 / pooling 压到更少字节再读；改的是 KV 的表示与读出，不动主干计算图。改动量级：压缩后每位置字节按压缩率 ρ 缩放，读出仍是 attention。"
-expected_effect: "（a）每位置内存字节下降，长上下文显存随 T 的斜率变小；（b）在质量-代价前沿上给出「同预算下摘要/低秩/pooling 相对窗口/量化是否占优」的判断。"
+purpose: "压缩载体对被丢原件所需信息的保留能力，而非删除掩码的依赖曲线。"
+innovation: "本项规划摘要槽、低秩或pooling等载体压缩；不同载体可能改变计算图与训练目标。当前2614/2615只改删除掩码，没有实现这些压缩器，不能把其KV删除曲线写作已发生的表示压缩。 依据 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md。"
+expected_effect: "待检验假设而非已交付效果：压缩载体对被丢原件所需信息的保留能力，而非删除掩码的依赖曲线；对照同槽数平均池化与相同总字节近期窗口；固定训练token/参数/相同压缩目标，再比较bpc与跨边界随机事实。写、压缩、读、块元数据和重建辅助计算分别计价，均未执行。"
 sota_baseline: "MLA（DeepSeek 低秩 KV）、Compressive Transformer（压缩记忆 + compression loss）、pooling / AutoCompressors；本地锚 = stock 全因果基线（A2 → axes/7-references，13M B0 = 1.5074 bpc 快照）+ R1 量化预算点。业界条目按 `记忆·未核` 标注。"
-gap: "旧格 M2 的两个实验量的是「删 KV 会掉多少」（依赖），不是任何压缩方法；真正的压缩读数在 R1（量化）与 1.1.1（驱逐）。本项增量 = 给出摘要槽 / 低秩投影 / pooling 三类压缩在**同每位置字节预算**下的质量-召回曲线。"
-method: "单因素：固定压缩率 ρ，比 {不压, 量化, 驱逐窗口, 摘要槽, 低秩投影（MLA 式）, pooling} 六臂；基底恒为 stock decoder-only。"
-validation: "端到端：对照 = stock 全因果基线（归一为 100%）+ R1 量化点 + 1.1.1 窗口点；客观判据 = 每位置字节（该跌）× clean bpc 与长程召回（该涨）的双边前沿；口径 = 同压缩率 / 同字节预算，禁墙钟。"
-objective_criteria: "该跌：每位置内存字节（同压缩率下）；该涨：压缩后 clean bpc 与长程召回（相对同预算窗口/量化）；必须不变：压缩率 ρ 与总字节预算相等（否则不可比）、因果性。"
-falsification: "若摘要槽 / 低秩投影 / pooling 在同每位置字节预算下相对窗口/量化点被支配（前沿上不占优）⇒ 该压缩手段在本尺度不成立。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；长程召回等率类指标走配对 bootstrap / Wilson 95% CI、不跨量纲借用 0.014。"
+gap: "可识别的剩余差异：当前2614/2615只删可见性。选一个明确候选协议：每层旧隐藏态按固定窗口块用带步幅卷积压到m个记忆槽，近期窗口W保持原态；槽在整块关闭后才供后续query读取，压缩前片段不反向读取新槽。卷积/池化与低秩另作不同候选，不混称一个单因素。 若在对应任务与同总成本下被对手支配，限定该压缩器；rho相同不保证字节相等，不能据六种机制混改否定压缩。 非训练静态核查与协议详见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md。"
+method: "当前已观察/候选协议分界：当前2614/2615只删可见性。选一个明确候选协议：每层旧隐藏态按固定窗口块用带步幅卷积压到m个记忆槽，近期窗口W保持原态；槽在整块关闭后才供后续query读取，压缩前片段不反向读取新槽。卷积/池化与低秩另作不同候选，不混称一个单因素。"
+validation: "当前验证协议：对照同槽数平均池化与相同总字节近期窗口；固定训练token/参数/相同压缩目标，再比较bpc与跨边界随机事实。写、压缩、读、块元数据和重建辅助计算分别计价，均未执行。 现有原始读数保持，不运行模型。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。候选同预算比较用bpc与跨边界随机事实，压缩器三类尚无本地实测；已有删除探针不能验收压缩保留能力。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+objective_criteria: "当前观测要求而非预定结果：对照同槽数平均池化与相同总字节近期窗口；固定训练token/参数/相同压缩目标，再比较bpc与跨边界随机事实。写、压缩、读、块元数据和重建辅助计算分别计价，均未执行。 因果性针对已发出预测，物理释放须单独证据。"
+falsification: "历史预登记规则若与下述相反，已停用，不改原绑定；原文见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。当前否证/不可判边界：若在对应任务与同总成本下被对手支配，限定该压缩器；rho相同不保证字节相等，不能据六种机制混改否定压缩。"
 failure_analysis: ""
-conclusion: "旧格两个实验（2614-kv-ablation-retention-13m、2615-retention-retrieval-leg-13m）量的是「删 KV 的保留曲线」（模型对某位置 KV 的依赖），**不是任何压缩方法**；本项自身目的（三类压缩的同预算质量-召回前沿）尚无实验。"
-conclusion_review: "看上去旧格名不副实：有 retention 仪器但没有压缩实验；旧 verdict 里的「待按因果/流式口径重测（见 R1）」是已被 R1 满足的过期待办（M-19）。故 status 进行中，conclusion 只陈述现状。独立复核未做。"
+conclusion: "2614/2615测的是同一冻结模型上删除KV可见性的质量与针命中变化，不是摘要槽、低秩投影或pooling压缩器。低损伤不能当保留证明，且针计分只针对一个查询行的下一token，不是整段记忆重建。当前尚无三类压缩在相同预算下的端到端结果；Compressive Transformer、AutoCompressors及MLA属于不同载体与训练目标，不应当成同一个算法。 当前判词与复核范围见 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md；旧完整读数、论证与未测列表保留于同目录preimages.json及各原实验，不作为本轮整项重验收。"
+conclusion_review: "本轮非训练静态科学修订已由独立后置复核接受（.scratch/2026-11-13-deep-audit/time-memory/REVIEW-4.md）。接受范围为当前窄结论、既有证据边界与未执行候选协议，不是新模型复现、真实缓存/低位部署或滚动记忆验收；WP执行进度另记。"
 laws: []
 cost_rows: []
 experiments:
@@ -23,35 +22,30 @@ experiments:
   - "axes/1-time/1.1.4.2-compression/experiments/2615-retention-retrieval-leg-13m"
 argument: "旧证据只支撑「保留曲线」这类依赖度量；本项的判据（压缩率-质量曲线）需要真正的压缩算子，因此不能拿旧实验当本项结论——这正是复核指出的判据与实测量错配。"
 gaps:
-  - "无任何自有压缩实验（摘要槽 / 低秩投影 / pooling 均未做）"
-  - "需给出压缩率-质量曲线并放进同每位置字节前沿"
-  - "旧 verdict 的过期待办（M-19）随旧格退役"
-cost_model: "等效理论量：压缩把每位置 KV 字节按压缩率 ρ 缩放（如低秩投影把 KV 维降到 r，则字节 ∝ r/d；pooling 按池大小），读出仍是 attention。每 token 额外 FLOPs = 压缩写 + 读，量级与 KV 维成正比、与 T 无关；相对全因果 O(T·d) 记忆读取，带来每位置字节的下降。考虑 pipelining：压缩写可逐 token 递推并入 decode 流水。"
-
+  - "仍需新模型/部署输出的边界：若在对应任务与同总成本下被对手支配，限定该压缩器；rho相同不保证字节相等，不能据六种机制混改否定压缩。；原始未测逐点列表见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
+  - "已完成的非训练核查/候选接口：当前2614/2615只删可见性。选一个明确候选协议：每层旧隐藏态按固定窗口块用带步幅卷积压到m个记忆槽，近期窗口W保持原态；槽在整块关闭后才供后续query读取，压缩前片段不反向读取新槽。卷积/池化与低秩另作不同候选，不混称一个单因素。，证据见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md；不安排运行。"
+cost_model: "压缩计算依赖原块长度、维度、槽数与算子：池化约块长乘d，卷积按核宽/通道数，注意力压缩按原块长乘槽数乘d；读取还随可查询压缩槽数增长。不预设写读与T无关；近期KV、压缩槽、训练辅助路径和恢复代价分列。"
 role_map:
   owner: "axis1-lead（轴 1 时间轴 lead）"
   writer: "axis1-w1.1.4.2（1.1.4.2 worker，单一写入者）"
   reviewer: "axis1-reviewer（fresh 上下文，不得为本项 writer）"
   integrator: "tree-integrator（研究树 integrator）"
-
 milestone:
-  output: "一份「载体压缩质量-代价前沿」：{不压, 量化, 驱逐窗口, 摘要槽, 低秩投影, pooling} 在同每位置字节预算下的 clean bpc 与长程召回，对照 stock 全因果，含 n≥2。"
-  acceptance: "每个预算点有每位置字节与质量两轴数字；结论明确每种压缩在包络上的位置；口径按同压缩率报，禁墙钟。"
-
+  output: "当前能力问题：压缩载体对被丢原件所需信息的保留能力，而非删除掩码的依赖曲线"
+  acceptance: "历史预登记已停用且原绑定不改（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json）；当前验收：对照同槽数平均池化与相同总字节近期窗口；固定训练token/参数/相同压缩目标，再比较bpc与跨边界随机事实。写、压缩、读、块元数据和重建辅助计算分别计价，均未执行。 若在对应任务与同总成本下被对手支配，限定该压缩器；rho相同不保证字节相等，不能据六种机制混改否定压缩。"
 work_packages:
   - id: "WP1"
-    what: "摘要槽 / 低秩投影 / pooling 三类压缩的同预算质量实验"
-    goal: "补上本项自身目的（旧格从未测压缩）"
-    means: "固定 ρ，六臂 × clean bpc + 长程召回，同每位置字节画前沿"
-    acceptance: "六臂齐备、同预算可比；结论给出每臂在包络上的位置"
+    what: "历史执行单元《摘要槽 / 低秩投影 / pooling 三类压缩的同预算质量实验》；当前核查范围：压缩载体对被丢原件所需信息的保留能力，而非删除掩码的依赖曲线"
+    goal: "当前目标：压缩载体对被丢原件所需信息的保留能力，而非删除掩码的依赖曲线；不预设机制输赢。"
+    means: "当前允许的非训练协议：当前2614/2615只删可见性。选一个明确候选协议：每层旧隐藏态按固定窗口块用带步幅卷积压到m个记忆槽，近期窗口W保持原态；槽在整块关闭后才供后续query读取，压缩前片段不反向读取新槽。卷积/池化与低秩另作不同候选，不混称一个单因素。"
+    acceptance: "历史验收文字已停用（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json，不改原绑定）；当前验收：对照同槽数平均池化与相同总字节近期窗口；固定训练token/参数/相同压缩目标，再比较bpc与跨边界随机事实。写、压缩、读、块元数据和重建辅助计算分别计价，均未执行。 若在对应任务与同总成本下被对手支配，限定该压缩器；rho相同不保证字节相等，不能据六种机制混改否定压缩。"
     evidence: "axes/1-time/1.1.4.2-compression/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）"
+    review: "历史复核记录不适用于本轮；当前返工待新的后置fresh复核。原记录见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
     status: "未开始"
-
 roadmap:
-  - "WP1：三类压缩同预算实验"
-  - "复核通过后写 conclusion，更新 status"
-
-status: "进行中"
+  - "已做非训练核查：当前2614/2615只删可见性。选一个明确候选协议：每层旧隐藏态按固定窗口块用带步幅卷积压到m个记忆槽，近期窗口W保持原态；槽在整块关闭后才供后续query读取，压缩前片段不反向读取新槽。卷积/池化与低秩另作不同候选，不混称一个单因素。"
+  - "当前判读与输出：对照同槽数平均池化与相同总字节近期窗口；固定训练token/参数/相同压缩目标，再比较bpc与跨边界随机事实。写、压缩、读、块元数据和重建辅助计算分别计价，均未执行。"
+  - "需要新输出的后续边界：若在对应任务与同总成本下被对手支配，限定该压缩器；rho相同不保证字节相等，不能据六种机制混改否定压缩。；不在资源暂停期间执行。"
+status: "todo"
 started: "2026-10-13T10:15:48+08:00"
 ended: ""

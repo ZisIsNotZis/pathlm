@@ -1,100 +1,83 @@
 # 核心设计（RAP）与仓库布局
 
-> 「RAP」是用户对本仓库核心设计的简称（沿用对话原文）。本文只写**设计契约**与
+> 「RAP」是用户对本仓库核心设计的简称（沿用对话原文）。本文写**当前研究目标、设计假设**与
 > **共享底座**；每一条轴上的实验研究在 `axes/` 下，方法学在 `harness/methodology.md`，
-> 已验证定律在 `atlas/playbook.md`。
+> 历史定律与适用边界在 `atlas/playbook.md`，旧标签不代表本轮重新验收。
 
 ## 1. RAP：同空间逐层精化 + 变深度提交
 
-目标不是「更强的模型」，而是**同参数、同智商下更灵活的多路模型**——
-把「Pro 当 Flash 用」变成结构事实：同一句内逐 token 变深度、不重 prefill、
-出口草稿 + 全栈验证。
+**核心设想已经澄清**：把“在当前token的语义工作空间中补充细节”与“推进到下一个或多个未来token”分开。前者由可跳过、重放或循环的精化层完成，后者由next head完成；循环载体还可分别是latent、logits/softmax或离散实例化选择。用户原话唯一记录在 [核心设想澄清](../.scratch/2026-11-13-deep-audit/CORE-IDEA.md)。此前把idenpotence直接扩展为严格代数幂等的解释已被本次澄清取代。
 
-四条设计不变量：
+这是一个有明确能力目标的设计：希望省略精化主要损失细节，重复和重排不会破坏既有语义，并允许next head多步推进。**这些希望是待检验的推论，不是“同空间”自动带来的保证。** 普通AR残差流维度固定，也不等于已证每层都在同一语义坐标中；各层最终受下一token目标训练，不足以证明当前token信息必然被逐层转换掉。
 
-1. **同空间（one shared geometry）**：残差流永不离开 embedding 空间；
-   层是**同一空间内的精化算子**（idempotent 方向），不是特征变换；
-   因此 skip = 恒等、无需 remap，深度可跳可退。
-2. **提交不变量**：可变路径不改变正确性——**候选序列由全深度重打分定稿**；
-   浅层的 staleness 不污染最终输出。
-3. **全深度并行监督**：每个深度都有读出与监督 ⇒ 出口资产（浅层截断质量）
-   只能由此产生。纯 dense trunk 没有浅层截断资产（实测 tf@4 0.12 vs 0.97）。
-4. **主干不动，判断头可动**：挂在主干外的头（MTP / probe 式判断头）实测零税；
-   **当前证据支持的倾向**是：「侵入主干本体」的结构会付结构性税（见 `atlas/playbook.md`
-   定律 7）——这是**倾向**，不是普遍禁令（同仓已有反证方向：读出改动有 −0.0812/−0.0888
-   快照改善）。
+### 把设想拆成可验证的契约
 
-## 2. 共享底座（所有研究线继承，只有三处必须偏离 stock Transformer）
+| 契约 | 需要建立什么 | 不能拿什么替代 |
+|---|---|---|
+| 同坐标 | 中间状态维度与接口兼容 | 兼容不证明语义一致 |
+| 同语义工作空间 | 层间共享可用的语义锚，关键事实能持续读出 | tied embedding、共享词表或高相似度不单独证明 |
+| 精化 | 任务相关细节或预测风险随计算改善，核心语义不漂移 | 残差更新、低更新范数不自动保证有益 |
+| 跳层/重放/重排的稳定性 | 干预后的质量、核心事实与风险在明确容差内 | 原路径单调不保证换路径；比起点不差不等于追平完整模型 |
+| next推进 | 显式区分当前状态细化与未来状态/分布预测，部署条件可用 | 普通共享读出不自动是可重新送回模型的状态推进器 |
 
-| # | 偏离点 | 为什么 stock 设计不够用 | 实现 |
+一个极小反例说明约束缺口：状态x始终表示“同一目标量的估计”，目标0；R₁(x)=x/2，R₂(x)=2x−1。起点1沿原路径为1→0.5→0，平方误差逐步下降；跳过R₁则到1，完整路径后重复R₂则到−1，重排则到0.5。坐标和语义都没换，原路径也确实精化，仍不保证路径干预无伤。它不否证设想，说明需要对干预后可达状态的更新规律施加额外约束。
+
+可行候选应从较弱且有价值的保证起步：共同语义锚近似保持；精化残差限制在可解释的细节子空间；共享风险/能量对可达状态尽量下降；更新步幅或收缩性约束防止重复失稳；训练覆盖将要部署的路径，并配输出风险门。它们是候选机制，不能一起强塞进一项实验；也不能以任一约束代替任务质量验收。精化若产生有用细节，next head应能利用这些细节，但是否更好必须测。
+
+### 当前证据覆盖到了哪里
+
+- 跳层与循环的主定位在 `axes/2-depth/2.1.2-skipping/project.yaml`、`axes/2-depth/2.1.3-repeating/project.yaml`。现有实验测固定层旁路和两种重复调度，没有建立共享语义锚、任意重排或测试时任意循环的无伤契约；固定跳层旧实现还先执行完整Block再mask输出，未兑现省计算。
+- 浅层读出与多出口在 `axes/3-width/3.2.1-readout-reparam/project.yaml`、`axes/3-width/3.2.2-per-exit-readout/project.yaml`，只覆盖部分可读性与质量代理。与全深度输出一致率下降不等于绝对浅层质量下降，更不是语义空间漂移的充分证明。
+- next head及三类回路的实际映射由预测切片维护，见 `axes/6-predict/6.2-speculative-decoding/project.yaml`、`axes/6-predict/6.3.3-latent-regression/project.yaml`、`axes/9-backlog/9.2-iteration-refinement/project.yaml`。本节不复制其逐项判词。latent能携带未直接读出的信息，logits/softmax与离散选择会引入不同的信息丢失和误差传播，不能视为等价回路。
+
+更完整的逻辑审计、原论文定位与静态证据见 [深度、宽度与路由深审](../.scratch/2026-11-13-deep-audit/depth-routing/REPORT.md)。循环精化已有UT等先行研究，先找用户“精化与推进分离”的独立差异，不以重造通用循环模型当成果。信息右移仍是另一项能力目标，其滚动状态与前缀删除协议由对应研究维护；上述关联不授权组合实验。
+
+原RAP的“全深度验证后提交”保留为可验证草稿路线的协议选择，不强制直接早退和扩散采用同一输出承诺。浅层监督、tied读出、冻结主干挂头均是可替换设计选择，不是所有变种必须接受的普遍不变量。前阶段静态审计没有运行模型；当前已转入代表系统的受控实作，资源与执行边界见 `docs/plan.md` 当前节。
+
+
+### 已训练循环模型的直接起点
+
+UT、Huginn与Ouro已提供可复用的循环计算起点；本项目不再把从头小字节模型作为所有机制的默认裁判。当前优先以Ouro-1.4B冻结权重的真实循环次数曲线检验质量与风险，Huginn作精化/推进分离及自适应缓存的重要对照。核实范围和首项协议见[能力程序](../.scratch/2026-11-14-project-completion/program/REPORT.md)。
+
+实际静态核查发现：[Ouro作者固定源码](https://huggingface.co/ByteDance/Ouro-1.4B/blob/7ea635ba1575ae9ab4ae1d83d83e16a6e47fe696/modeling_ouro.py)先执行全部循环，再选中间读出；该实现的exit_threshold不是实际跳算证明。先改变total_ut_steps测真实次数，动态停止须另有KV/位置/输出对齐及actual block调用证据。该观察限此源码，不否定论文或其他实现；任意shuffle/重放无伤仍未建立。
+
+## 2. 共享底座（既有RAP实现；变种需声明适用部分）
+
+下表是既有RAP接口，不是整个研究空间的前提；本轮未运行核验。
+
+| # | 偏离点 | 当时设计理由 | 实现 |
 |---|---|---|---|
-| 1 | **tied 读出 + 无 final LayerNorm** | 同空间前提需要 `logits = h·Eᵀ` 的几何；prob0、软提交 Σp·E、latent 传输都建在它上面 | `pathlm/depth_ar.py::readout` |
+| 1 | **tied 读出 + 无 final LayerNorm** | 旧实现选择 `logits = h·Eᵀ` 作为接口；同维度/tied并不建立同语义或无伤保证 | `pathlm/depth_ar.py::readout` |
 | 2 | **变深度增量解码的填充语义** | stock KV cache 无法表达「某些位置只跑到第 k 层」；已退出位置的 KV 用冻结表征经本层投影填充 | `DepthARDecoder._layer_kv`（与并行 forward 逐位一致，单测钉死） |
 | 3 | **全深度重打分的定稿不变量** | 变路径下必须有一个与路径无关的正确性判据 | `depth_ar.tf_acceptance` / `spec_cost_model` |
 
-**其余部件一律用 stock 设计**（这是 scope 声明的一部分：基底恒为 stock 对照）。
+每项仍须给普通decoder-only基线并声明全部偏离，不能把RAP接口偷换成无条件stock对照。
 
 **引擎能力**：`KVHeadProjectionMixin`（KV 头投影从 block 类解耦）+ 窗口掩码作为
 **正交装饰层** + `ComposableBlock` 承载 `GQA × carry` ⇒ `GQA × carry × window`
 **可组合**，缺省（全关）与 stock `Block` 逐位相同。**完整的接受/拒绝矩阵与拒绝点见
 `harness/engine_capability.md`**（由 `tests/test_engine_capability.py` 机器核对）。
 
-## 3. 评测套件（eval kit，唯一不解耦的东西）
+## 3. 评测套件：按任务选择可比部分
 
 | 组件 | 作用 | 位置 |
 |---|---|---|
 | clean bpc / 深度-bpc 曲线 | 税与精化单调性 | `pathlm/depth_ar.py::depth_curve` |
-| tf@k 接受率（出口资产） | 草稿质量（TF 代理） | `depth_ar.tf_acceptance` |
-| 等效验证吞吐（FLOPs 口径） | spec 收益的主口径 | `depth_ar.spec_cost_model` |
+| tf@k（真值前缀上的浅层/末层预测一致率） | 浅层相对一致性代理，不是自由生成质量或逐轮草稿接受率 | `depth_ar.tf_acceptance` |
+| 验证的层位置工作代理 | 仅指定布局的归一工作量，完整FLOPs/延迟另核 | `depth_ar.spec_cost_model` |
 | workspace 探针 | null 能量 / 有效读出秩 / functional_dirs | `depth_ar.workspace_probe`、`readout_workspace_energy` |
 | needle 电池 | 保留/检索（v2 构造） | `pathlm/eval.py` + `probe_*.py` |
 | 三信号监测栈 | prob0 / 路径分歧 js / distinct-2 | `pathlm/gen_quality.py` |
 | Slider 分配器 | 校准 → 双货币成本模型 → 求解器 → 验证解码 | `pathlm/slider.py` |
 | 天平方法学 | 三列账本 / 方差界 / 双货币 / 冒烟+变异 | `harness/methodology.md` |
 
-**新研究线必须先接上这套天平**，否则结果不可与历史对照。
+新研究线先声明输出承诺、条件信息、指标身份与比较分母，再选择适用的旧仪器；扩散、直接生成和验证纠错不能被强行装进同一AR似然或同流承诺。旧探针只有在任务及接口相容时才可复用。
 
 ## 4. 仓库布局
 
-```
-README.md            门面（本仓库是什么、最硬的几条结论、怎么跑起来、许可）
-atlas/FINDINGS.md          已确立结论的索引（路由，不拥有事实；数字见 atlas/cost-table.md）
-harness/SCHEMA.md            实验与旧课题页的格式契约与分析纪律（§6–§24 仍生效）
-docs/structure.md    研究树布局 / 用词 / 粒度 / 目录命名（SSOT）
-harness/research-schema.md  研究项 project.yaml 的格式契约（SSOT）
-AGENTS.md            协作制度与文档地图（写给 agent）
-CONTRIBUTING.md      贡献流程与硬性规则
-LICENSE.md           许可（AGPL-3.0 全文）
-（已退役）旧生成式 wiki；已归档于 archive/wiki-legacy/（见 docs/structure.md §15）
-docs/                设计 / 方法学 / 定律 / 计划 / 引擎能力
-  design.md          本文
-  methodology.md     天平
-  playbook.md        已测定律（正文与适用边界的唯一家）
-  plan.md            计划层：里程碑 / 工作包 / owner / 验收 / 状态 / 测试计数（SSOT）
-  triage.md          研究优先级：46 个研究项的排序判据 / 逐格打分 / 第一批工作包草案（SSOT）
-  paper-plan.md      把定律写成论文的计划：claim / 结构 / 验收（不是结果）
-  cost-table.md      代价表（**生成物**：tools/build_cost_table.py 从 axes/**/project.yaml 生成，禁止手改）
-  repro.md           复现清单（**生成物**：tools/inventory_runs.py 从已入库路径生成，禁止手改）
-  structure.md       研究树布局（见上）
-  research-schema.md 研究项格式契约（见上）
-  engine_capability.md 引擎能力面事实表
-axes/                大类 = 轴；小类 = 研究项；研究项内 = 实验目录
-  1-time/1.1.1-hard-window/project.yaml
-  1-time/1.1.1-hard-window/experiments/<name>/
-  ...
-tools/summary.py     扫描 project.yaml 出状态全表
-tools/check_tree.py  研究树校验（字段/证据/口径）
-tools/check_schema.py 兼容入口（转调 check_tree.py）
-tools/check_docs.py  文档引用可解析 + 文档地图完整性（AGENTS.md §2.1 / 本文 §4）
-tools/build_cost_table.py  生成 atlas/cost-table.md；--check 与手改副本逐字节比对
-tools/bootstrap.sh   干净克隆后重建机检环境（版本门 + 依赖门，见 requirements.txt）
-requirements.txt     机检四件套的依赖（PyYAML）
-requirements-dev.txt tests/ 的额外依赖（pytest / numpy / torch）
-archive/             旧项目（只读）：legacy-docs/ 与说明
-.scratch/            历史工单与原始证据（只读，见其 README）
-pathlm/ tests/ configs/ train_*.py probe_*.py slider.py
-                     ↑ 共享底座与历史引擎（原地保留，见 §5）
-```
+当前设计与研究导航在atlas；逐项事实见[研究地图](research-map.md)所链接的事实源；格式/测量契约与机检在harness/tools；目录和元级计划在docs。完整层归属只链接[AGENTS](../AGENTS.md)，不在本页复制。
+
+入口为[研究地图](research-map.md)、[结论导航](FINDINGS.md)、[优先级](triage.md)；逐项读数不在本页重复。旧布局清单完整保存在[整合前像](../.scratch/2026-11-13-deep-audit/integration/before-atlas.json)。
 
 ## 5. 代码布局：现状与迁移计划
 
@@ -112,4 +95,4 @@ Python 代码**当前原地保留**（`pathlm/`、`train_*.py`、`probe_*.py` �
 
 ## 6. 阅读路径
 
-导航见 `README.md` 的「怎么读」表；本文只覆盖**设计契约与共享底座**。
+先读[研究地图](research-map.md)，再按[本层索引](README.md)进入事实源；本文拥有核心设计解释，不复制逐项判词。

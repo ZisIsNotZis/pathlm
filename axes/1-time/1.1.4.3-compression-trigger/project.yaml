@@ -1,58 +1,51 @@
-# 研究项 SSOT：契约见 harness/research-schema.md，布局见 docs/structure.md §12。
+# 当前科学契约；旧预登记原文见本轮rework-preimages.json，原绑定/读数不改。
 id: "1.1.4.3"
 axis: "1 时间轴"
 title: "压缩触发与优先级"
 dir: "axes/1-time/1.1.4.3-compression-trigger"
-
-purpose: "在必须驱逐 / 压缩 KV 时，决定「何时压、先压谁」的调度，使同样的删除预算下丢失的信息最少。"
+purpose: "在线可用的驱逐优先级是否优于固定位置规则，并区分离线回顾诊断。"
 innovation: "相对 stock 的固定距离驱逐，给 KV 驱逐 / 压缩加一个内容 / 频率感知的优先级调度器（LRU、注意力质量、信号驱动）。改动量级：只改调度规则与删除顺序，不改变量（删除预算与压缩率不变）。"
-expected_effect: "（a）同删除预算下保留更多长程可检索信息；（b）给出「调度维度是否独立于删除量」的判断，并放进同预算前沿。"
+expected_effect: "待检验假设而非已交付效果：在线可用的驱逐优先级是否优于固定位置规则，并区分离线回顾诊断；逐规则核可用时间、排序主次键与候选池；成本包含额外全注意力统计、余弦矩阵、排序及回放前向，不能称同删除位置就同FLOPs。固定过去候选与实际驻留字节比较；full原命中率不是普适硬上限。"
 sota_baseline: "H2O / Scissorhands / SnapKV / PyramidKV / StreamingLLM（注意力式驱逐）、Compressive Transformer（固定压缩率）；本地锚 = stock 全因果基线（A2 → axes/7-references，13M B0 = 1.5074 bpc 快照）。业界条目按 `记忆·未核` 标注。"
-gap: "旧格判据（固定压缩率 ρ 下重建质量 + ρ-质量曲线）与实测量（同预算驱逐优先级三规则对决）错配，且保留腿门槛算术不可达；旧 notes「业界无人占位」与自家 PRIOR_ART 矛盾（P23）。本项增量 = 在**同可见性对数预算**下重测优先级是否有可排序收益，并给出 ρ-质量曲线。"
-method: "单因素：固定删除/压缩预算，比 {距离（本项目 eviction 语义）, 访问频率 LRU, 内容/信号驱动} 三条优先级规则；以「掉掉的可见性对数」对齐预算而非只对齐删除位置数。基底恒为 stock。"
-validation: "端到端：对照 = stock 全因果基线（归一为 100%）+ 同预算的距离/固定调度臂；客观判据 = 同预算保留腿召回（该涨）+ 被压缩的可见性对数（作对照列）+ ρ-质量曲线；口径 = 同「可见性对数」预算（不是只对齐删除位置数），禁墙钟。"
-objective_criteria: "该涨：同预算下保留腿召回（相对距离/固定调度）；该跌：被压缩的可见性对数（作对照列）；必须不变：压缩率 ρ 与总字节预算严格相等（否则不是调度比较）、因果性。"
-falsification: "若在**同可见性对数**预算下，LRU / 内容感知调度的召回相对距离调度不越噪声带（旧格已在字面口径下观测到优势在重对齐后消失）⇒ 压缩优先级这一维度在 13M/256 上无信息量。 用哪个带（C1 裁决）：长程召回等率类指标走配对 bootstrap / Wilson 95% CI、不跨量纲借用 0.014；bpc 差用 0.014 bpc 带（限配对 Δ、≥5 窗口）。"
+gap: "可识别的剩余差异：已证2615先对完整x统计，再选一个drop集合复用于更早CE：mass_total/mass_recent/cos_query/soft_recency包含后续query。distance只按位置；key_norm主键虽逐key因果，候选包含未来key且次级cos_query用未来query，因此现实现仍非在线。原始结果仅作整段回顾干预。未来每步仅对j≤t的候选用≤t统计、确定删除后不得追改过去输出。 回顾式选择不可作为严格在线因果驱逐能力；未过任意效应门仅限制该代理和样本，不否定LRU或内容选择。 非训练静态核查与协议详见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md。"
+method: "当前已观察/候选协议分界：已证2615先对完整x统计，再选一个drop集合复用于更早CE：mass_total/mass_recent/cos_query/soft_recency包含后续query。distance只按位置；key_norm主键虽逐key因果，候选包含未来key且次级cos_query用未来query，因此现实现仍非在线。原始结果仅作整段回顾干预。未来每步仅对j≤t的候选用≤t统计、确定删除后不得追改过去输出。"
+validation: "当前验证协议：逐规则核可用时间、排序主次键与候选池；成本包含额外全注意力统计、余弦矩阵、排序及回放前向，不能称同删除位置就同FLOPs。固定过去候选与实际驻留字节比较；full原命中率不是普适硬上限。 现有原始读数保持，不运行模型。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。命中率与质量按排序决策时可见前缀解释；完整序列未来query统计只作回顾性参照，不能作为在线规则的已测收益。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+objective_criteria: "当前观测要求而非预定结果：逐规则核可用时间、排序主次键与候选池；成本包含额外全注意力统计、余弦矩阵、排序及回放前向，不能称同删除位置就同FLOPs。固定过去候选与实际驻留字节比较；full原命中率不是普适硬上限。 因果性针对已发出预测，物理释放须单独证据。"
+falsification: "历史预登记规则若与下述相反，已停用，不改原绑定；原文见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。当前否证/不可判边界：回顾式选择不可作为严格在线因果驱逐能力；未过任意效应门仅限制该代理和样本，不否定LRU或内容选择。"
 failure_analysis: ""
-conclusion: "旧格读数（口径错配，见 gaps）：同删除位置数下 lru/content 字面伤害更低（N=8 上 +0.0159/+0.0244），但按「可见性对数」重对齐后 lru −0.0170（由正转负）、content +0.0132（<0.014 噪声带）⇒ 「LRU 前提成立」在旧口径下被否证。保留腿三规则最大差 +1.71pp（门槛 10pp 结构上不可达）。该结论只覆盖「驱逐调度」这一子形式，**不得**推广为「LRU 思想不可能」。 判据带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
-conclusion_review: "看上去旧读数不能当本项结论：判据（ρ 曲线）与实测（驱逐优先级对决）错配、门槛算术不可达。故 status 进行中，按正确判据（同可见性对数预算 + ρ-质量曲线）的判决未做。独立复核未做。"
+conclusion: "静态因果核查已经完成：2615/run.py:168先用完整x生成attention_stats，178–180固定整窗drop再评分更早CE；retention.py:521–524聚合后续query、532/534聚合余弦/recency。distance仅位置排序无此未来统计；lru/content/lastused依赖未来query；key_norm虽逐key取值，候选为整窗且次级cos_query含未来，所以其当前完整选择也非在线。所有相应质量数仅为离线回顾干预，不验收在线因果驱逐；同删位置数也非同边预算。full原命中率不是普适硬上限。原值保留，详见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md。"
+conclusion_review: "本轮非训练静态科学修订已由独立后置复核接受（.scratch/2026-11-13-deep-audit/time-memory/REVIEW-4.md）。接受范围为当前窄结论、既有证据边界与未执行候选协议，不是新模型复现、真实缓存/低位部署或滚动记忆验收；WP执行进度另记。"
 laws: []
 cost_rows: []
 experiments:
   - "axes/1-time/1.1.4.3-compression-trigger/experiments/2615-priority-shootout-13m/analysis.md @4d4ecb0"
   - "axes/1-time/1.1.4.3-compression-trigger/experiments/2615-priority-shootout-13m"
-argument: "用「同可见性对数预算」对齐把「删得更省」与「删得更聪明」分开——旧格的字面优势被证明来自前者；并指出「LRU 式增量搬运」更严谨的对应物是写入算子（delta，见 1.1.4.1），不是驱逐调度。"
+argument: "同删位置数不保证同有效边预算；旧重对齐是描述性诊断，不是同预算执行对照。full原始命中率没有干预后普适上限保证；驱逐频率代理与delta写入是不同机制，不能相互替代证明。 依据 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md。"
 gaps:
-  - "判据错配未修：需在固定 ρ 下报重建质量 + ρ-质量曲线（下一步最小实验：13M、固定 ρ∈{2,4,8}，三规则 × 保留/重建）"
-  - "未测流式（只看过去）LRU 与 >13.5M/T=256 规模"
-  - "旧 notes「业界无人占位」与 PRIOR_ART 矛盾（P23），随旧格退役"
-  - "召回腿的**判据不可判（C1 细分）**：2615-priority-shootout 的 `results.json` **未存**逐针配对记录/CI，而本项 `falsification` 声明的率类带是「配对 bootstrap / Wilson 95% CI 不含 0」⇒ 「+1.71pp 算不算越带」用现盘证据答不了（实验早于 §12.1 的率类口径）。**再分析已做（0 训练 token）**：`experiments/2615-priority-shootout-13m/{recompute_pair_ci.py,pair_ci_report.json,PAIR-CI-NOTE.md}` —— 结论 = **配对判据在现盘证据上不可复原**（只有聚合计数、无逐针命中向量；`retention_log.jsonl` 的 32 条 `needle_batch` 只含 full/lru 两列与 `n_so_far` 累计），配对二值差方差里的 `n10+n01` 不可得 ⇒ 配对 SE 不可定为唯一值 ⇒ **本项召回腿仍不可判（如实悬空）**。补充读法（**非预登记口径**、非配对近似）：同索引硬子集（n=2322）上三规则相对 `distance` 的差在 N∈{8,32,64} 上**全部落在含 0 的 Newcombe 95% CI 内**（最大正向 = N=8 的 `lru:k=64` +2.7563pp，CI [−0.1026, +5.6088]pp）⇒ 与「无可排序差异」一致，但该近似一般比配对区间更宽，**不足以支撑否定结论**。下一步最小实验（0 训练 token）= **重跑 2615 的评测腿一次并把逐针命中落盘**（`needle_raw.json`），之后按 §12.1 做配对 bootstrap。"
-cost_model: "等效理论量：优先级调度只改删除顺序，删除预算（删除位置数或可见性对数）与压缩率 ρ 不变，故每位置内存字节与每 token FLOPs 与对照臂相同；调度本身是每位置一个标量打分。考虑 pipelining：调度可逐 token 递推并入 decode 流水。"
-
+  - "仍需新模型/部署输出的边界：回顾式选择不可作为严格在线因果驱逐能力；未过任意效应门仅限制该代理和样本，不否定LRU或内容选择。；原始未测逐点列表见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
+  - "已完成的非训练核查/候选接口：已证2615先对完整x统计，再选一个drop集合复用于更早CE：mass_total/mass_recent/cos_query/soft_recency包含后续query。distance只按位置；key_norm主键虽逐key因果，候选包含未来key且次级cos_query用未来query，因此现实现仍非在线。原始结果仅作整段回顾干预。未来每步仅对j≤t的候选用≤t统计、确定删除后不得追改过去输出。，证据见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md；不安排运行。"
+cost_model: "当前每批额外完整attention_stats计算QK/softmax与余弦T×T矩阵、聚合，再按每请求排序O(T log T)，随后各删键掩码重跑浮点前向；同删位置数不等于相同边数或FLOPs。未来在线协议需另列统计更新、候选搜索/排序与真实驱逐，不能视为单标量开销。"
 role_map:
   owner: "axis1-lead（轴 1 时间轴 lead）"
   writer: "axis1-w1.1.4.3（1.1.4.3 worker，单一写入者）"
   reviewer: "axis1-reviewer（fresh 上下文，不得为本项 writer）"
   integrator: "tree-integrator（研究树 integrator）"
-
 milestone:
-  output: "一份「压缩触发/优先级」判决包：在固定 ρ 与同「可见性对数」预算下，{距离, LRU, 内容/信号} 三规则的保留召回与重建质量，对照 stock 全因果，含 n≥2。"
-  acceptance: "同预算下三规则可排序或明确不可排序；门槛在跑之前先算术核验可达；口径按同可见性对数报，禁墙钟。"
-
+  output: "当前能力问题：在线可用的驱逐优先级是否优于固定位置规则，并区分离线回顾诊断"
+  acceptance: "历史预登记已停用且原绑定不改（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json）；当前验收：逐规则核可用时间、排序主次键与候选池；成本包含额外全注意力统计、余弦矩阵、排序及回放前向，不能称同删除位置就同FLOPs。固定过去候选与实际驻留字节比较；full原命中率不是普适硬上限。 回顾式选择不可作为严格在线因果驱逐能力；未过任意效应门仅限制该代理和样本，不否定LRU或内容选择。"
 work_packages:
   - id: "WP1"
-    what: "按正确判据（固定 ρ + ρ-质量曲线）重判优先级"
-    goal: "修判据错配与不可达门槛"
-    means: "固定 ρ、同可见性对数预算，三规则 × 保留召回 + 重建质量"
-    acceptance: "门槛先算术核验有变化空间；三规则可排序或不越噪声带"
+    what: "历史执行单元《按正确判据（固定 ρ + ρ-质量曲线）重判优先级》；当前核查范围：在线可用的驱逐优先级是否优于固定位置规则，并区分离线回顾诊断"
+    goal: "当前目标：在线可用的驱逐优先级是否优于固定位置规则，并区分离线回顾诊断；不预设机制输赢。"
+    means: "当前允许的非训练协议：已证2615先对完整x统计，再选一个drop集合复用于更早CE：mass_total/mass_recent/cos_query/soft_recency包含后续query。distance只按位置；key_norm主键虽逐key因果，候选包含未来key且次级cos_query用未来query，因此现实现仍非在线。原始结果仅作整段回顾干预。未来每步仅对j≤t的候选用≤t统计、确定删除后不得追改过去输出。"
+    acceptance: "历史验收文字已停用（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json，不改原绑定）；当前验收：逐规则核可用时间、排序主次键与候选池；成本包含额外全注意力统计、余弦矩阵、排序及回放前向，不能称同删除位置就同FLOPs。固定过去候选与实际驻留字节比较；full原命中率不是普适硬上限。 回顾式选择不可作为严格在线因果驱逐能力；未过任意效应门仅限制该代理和样本，不否定LRU或内容选择。"
     evidence: "axes/1-time/1.1.4.3-compression-trigger/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）"
+    review: "历史复核记录不适用于本轮；当前返工待新的后置fresh复核。原记录见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
     status: "未开始"
-
 roadmap:
-  - "WP1：按正确判据重判优先级"
-  - "复核通过后写 conclusion，更新 status"
-
-status: "进行中"
+  - "已做非训练核查：已证2615先对完整x统计，再选一个drop集合复用于更早CE：mass_total/mass_recent/cos_query/soft_recency包含后续query。distance只按位置；key_norm主键虽逐key因果，候选包含未来key且次级cos_query用未来query，因此现实现仍非在线。原始结果仅作整段回顾干预。未来每步仅对j≤t的候选用≤t统计、确定删除后不得追改过去输出。"
+  - "当前判读与输出：逐规则核可用时间、排序主次键与候选池；成本包含额外全注意力统计、余弦矩阵、排序及回放前向，不能称同删除位置就同FLOPs。固定过去候选与实际驻留字节比较；full原命中率不是普适硬上限。"
+  - "需要新输出的后续边界：回顾式选择不可作为严格在线因果驱逐能力；未过任意效应门仅限制该代理和样本，不否定LRU或内容选择。；不在资源暂停期间执行。"
+status: "judged"
 started: "2026-10-13T10:15:48+08:00"
 ended: ""

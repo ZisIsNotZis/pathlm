@@ -4,31 +4,35 @@
 
 # PathLM Research Wiki
 
-A research tree over the design space of where a language model spends its compute — one cell per research item, recording who tried it, what came out, why it failed, and how to reproduce it.
+Systematically explore language model architecture variants: from layer skipping, repeated layers and skip readouts to shifting information rightward and alternative generation methods, understand what these ideas could enable, what they cost, and when they fail.
 
-**It turns "where should a language model spend its compute" into a machine-checkable research tree: 46 research items sliced by axis, every conclusion carrying its measurement basis, controls, variance band and reproducibility verdict — and a check that turns red the moment the tree drifts.**
+The research starts from the user's architecture ideas and existing experiments, using **a research tree and a guide to individual experiments** to organise questions, evidence and reproduction methods. There are currently 46 research items arranged by axis; the catalog helps inspect coverage and omissions, and entries may remain empty. Index completeness, format compliance and credible conclusions require separate checks; the existing catalog does not establish that the design space is exhausted.
 
-This is not a model repository: it does not train, publish, benchmark or assemble combination experiments. What it publishes is **a reviewable research tree plus a measurement discipline**, for two audiences: people changing model architecture who want to know up front whether a change costs quality or comes for free, and people who assign, review and take over work on the tree.
+The current priorities are to audit whether old results answer the original questions, map what has been studied, what remains unstudied and what merits further work, and verify prior research to find substantive gaps beyond its mechanisms and strong baselines. Old verdicts are research assets awaiting review: they deserve neither blanket endorsement nor blanket rejection merely because they have been challenged. Each item should explain the intended capability, observed consequences and limits of its evidence.
 
-## Up and running in 30 seconds
+Research is limited to individual experiments, without combination experiments. Training and evaluation can provide research evidence; the main deliverables are verifiable findings and a research guide. The user has explicitly authorised GPU work to resume. Windows and CPU load limits remain in effect; GPU environment preparation and bounded experiments follow the isolation, mutual exclusion and acceptance requirements in the [current plan](docs/plan.md). This authorisation does not establish environment readiness or restart every historical work item.
 
-```bash
-git clone git@github.com:ZisIsNotZis/pathlm.git
-cd pathlm
-tools/bootstrap.sh                       # version gate + dependency gate (Python >= 3.10; meta-layer checks need only PyYAML)
-python3 tools/build_catalog.py --check    # meta self-check: catalog and source of truth agree byte for byte
+## Windows: start with lightweight auditing
+
+Open PowerShell at the repository root. The existing local project interpreter is `D:/vibe/pathlm/.scratch/2026-11-12-runtime/venv310/Scripts/python.exe`; the foundation review verified its Python, PyYAML and pytest. The default `python` may select another version, which does not establish that project dependencies are missing. No new environment or large dependency installation is needed for the current audit.
+
+```powershell
+$env:PYTHONUTF8='1'
+& .scratch/2026-11-12-runtime/venv310/Scripts/python.exe -X utf8 tools/summary.py --check
 ```
 
-The only thing a clean clone cannot install is the experiment stack: `tests/` needs `pip install -r requirements-dev.txt` (pytest / numpy / torch — torch is a multi-GB download). Experiment data has to be fetched by hand (see "What a clean clone cannot rebuild" below).
+This entry point reads fields and evidence without running a model. Passing validation does not establish scientific acceptance. See the [foundation report](.scratch/2026-11-13-deep-audit/foundation/REPORT.md) and its independent review for other lightweight checks and their verified scope. This local interpreter is not committed or guaranteed in a clean clone; `tools/bootstrap.sh` describes environment preparation elsewhere, with the previous audit stage limited to a minimal CPU environment. Isolated dependencies for resumed GPU work follow the current plan.
 
 ## What it can do today
 
+Start with the [current architecture research map](atlas/research-map.md), which connects the core ideas to individual questions, evidence boundaries and remaining differences. Its header records integration and final-review status; this entry point does not treat a draft as whole-tree acceptance.
+
 - **Research catalog**: `docs/catalog.md` holds one line per research item (id / title / purpose / acceptance / expected output / status / pointer), generated verbatim from 46 `project.yaml` files — hand edits turn the check red.
 - **Six research axes plus three side lines**: time · depth · width · experts (MoE) · quantization · prediction, plus references, engineering discipline and backlog (axes 7 and 8 are never greenlit as research items — they keep ledgers and side experiments only).
-- **Eleven measured laws**: `atlas/playbook.md` holds the statements and their applicability boundaries; `atlas/cost-table.md` (generated) lines each law up with its evidence and its observed cost.
+- **Historical law identifiers and bounded observations**: `atlas/playbook.md` holds the statements and their applicability boundaries; `atlas/cost-table.md` (generated) lines each law up with its evidence and its observed cost.
 - **Reproducibility inventory**: `atlas/repro.md` (generated) answers per experiment where the run is, whether its artifacts are in the repo, how to re-run it, whether it is byte-reproducible, and what is missing.
 - **Findings index**: `atlas/FINDINGS.md`, one conclusion per line, pointing at homes rather than holding numbers.
-- **Research priorities**: `atlas/triage.md` ranks research items by "can this change a decision" and drafts batches.
+- **Research priorities**: `atlas/triage.md` ranks research items by "can this change a decision" with historical batches retained for tracing and current priorities based on substantive differences.
 - **Engine and eval kit**: variable-depth incremental decoding (`pathlm/depth_ar.py`), the eval suite (`eval.py` / `gen_quality.py`), the allocator (`slider.py`) and model parts (`model.py`, `exit_policy.py`, …), with arm configs in `configs/` and entry points in `train_*.py` / `probe_*.py`.
 - **Machine checks**: every `--check` under `tools/` is a gate that can fail, and `tests/` pins the discipline down as unit tests.
 
@@ -66,8 +70,10 @@ The life of a research item: the meta layer hands out a contract following the t
 
 ## Developing and self-checking
 
+The following are optional development entry points, not this audit’s execution list. Current work is limited to permitted static and lightweight checks; these examples do not authorise model dependencies, training, inference or full tests. Use the verified project interpreter above for lightweight Windows commands.
+
 ```bash
-pip install -r requirements-dev.txt        # pytest / numpy / torch (only needed to run tests/)
+pip install -r requirements-dev.txt        # optional full model-development stack; not run in this audit
 ```
 
 Run the checks for the layer you touched (each is an exit-code gate):
@@ -83,17 +89,17 @@ python3 tools/check_docs.py --check        # references resolve and all three la
 python3 tools/summary.py --check           # item fields / evidence / basis (= tools/check_tree.py)
 python3 tools/build_cost_table.py --check  # atlas/cost-table.md matches project.yaml byte for byte
 python3 tools/inventory_runs.py --check    # atlas/repro.md matches what is on disk
-python3 -m pytest tests/ -q                # shared-base tests
+python3 -m pytest tests/ -q                # full shared-base tests, outside this lightweight audit
 ```
 
 Change facts only at their source, then re-run the generator: the catalog and the cost table come from `project.yaml`, the reproducibility list comes from the runs on disk. **Generated files are never hand-edited** — `--check` turns red.
 
 ## What a clean clone cannot rebuild
 
-- **Data**: the raw enwik8 bytes (`.tmp/enwik8`) are not committed and are never auto-downloaded; put them there yourself and the cache is generated on first run.
+- **Data**: raw data is not committed, bundled with a clean clone or automatically downloaded. This workspace has restored the raw corpus; see the [data restoration record](.scratch/2026-11-13-deep-audit/data-restoration/REPORT.md) for provenance and validation. This does not establish that training caches or old run inputs have been restored.
 - **Per-run raw artifacts**: `runs/` under each experiment directory is git-ignored; the `analysis.md` / `results.json` that are committed are in the repo. Which experiments are byte-reproducible and what is missing is answered per experiment in `atlas/repro.md`.
-- **Weights**: `*.pt` files are derived artifacts; retrain them with the commands in each experiment's `README.md`.
-- **GPU surface**: a full `tests/` run needs torch + CUDA; this repo has only been exercised on a single RTX 4090.
+- **Weights**: derived weights are not committed. Restoring the raw corpus cannot restore old weights, and downloading other weights is not retraining or reproducing an old run. Model execution requires the current resource and experiment authorisation.
+- **Models and devices**: lightweight documentation checks do not need the model stack. Model and device checks require their own dependency and capability validation. This audit runs neither models nor full tests; historical device records do not guarantee the current environment.
 
 ## Contributing
 
@@ -102,24 +108,11 @@ Change facts only at their source, then re-run the generator: the catalog and th
 - **Contribution rules**: start at `CONTRIBUTING.md`; format contracts are in `harness/SCHEMA.md` and `harness/research-schema.md`, tree layout in `docs/structure.md`.
 - New experiments must bind a contract before training (`python3 tools/prereg_bind.py <experiment dir>`), and the binding is committed.
 
-## Roadmap
+## Future directions
 
-**Implemented**
+Use the [research map](atlas/research-map.md) and [current priorities](atlas/triage.md) to identify what prior work already answers and which specific differences could change a decision. Items without an independent contribution may remain pending; filling the catalog is not a reason to repeat experiments.
 
-- The three-layer split: the meta layer keeps only the catalog and the contract, research and engineering each own their facts and index; the meta milestone passed all seven acceptance items and a fresh-context review.
-- Checks split by layer: four on the meta layer, six on the research layer, all exit-code gates, with `tests/` pinning the discipline.
-- A generated catalog over 46 research items plus per-item `project.yaml` sources of truth; measured laws and the cost table.
-- The reproducibility inventory (per-experiment three-state verdict) and research prioritisation.
-- Verdicts landing across the six axes: hard windows, sparse experts, low-rank compression, repeating depth, inter-layer aggregation, speculative decoding and more (per item in `docs/catalog.md`).
-
-**Planned**
-
-- Turn `pathlm/` into an installable package (`pyproject.toml` + `pip install -e .`), with tests and probes importing from inside the package.
-- Extract the eval kit into a shared `tools/evalkit/` base so each research item's experiment directory carries a `run.py` that pulls the balance from it (plan in `atlas/design.md`).
-- Write the laws up as a citable paper: claim, structure and acceptance live in `atlas/paper-plan.md`; results are still missing.
-- Fill in the items marked not-started / backlog in the catalog (e.g. external retrieval, weight sharing), each ordered first by the criteria in `atlas/triage.md`.
-
-**Where this leads**: turning "where should compute go" from judgement into a cost table with applicability boundaries — so that, before anything touches a GPU, a new idea can be read against the family it belongs to, the cost already measured for that family, and the conditions that must hold for the effect to become measurable at all.
+Research sources, historical observations and reproducibility records are existing assets with acceptance boundaries stated in their audits and reviews. Packaging changes and paper claims remain candidate plans, rather than architecture-capability acceptance; see `atlas/paper-plan.md`. Model resumption and resource decisions follow the current boundaries in `docs/plan.md`, without creating a queue or promising automatic continuation here.
 
 ## License
 

@@ -2,7 +2,7 @@
 
 > 契约来源：主线一工作项的**载体类型空白**——M1 的载体枚举里「递归状态（SSM/RNN）」
 > 至今**只有成本数据、没有任何质量读数**：既有的唯一线性注意力实装在训练期**概率性停摆**
-> （见 `../../../A-mixing/A6-mixing-operator/experiments/2616-linear-attention-13m/stall_diagnosis.json`），
+> （见 `../../../1.2.2-block-sparse/experiments/2616-linear-attention-13m/stall_diagnosis.json`），
 > 因此判了「当前实装不可行」。
 > 入口：`smoke_steptime.sh`（先测步时）→ `train_state.sh`（带停摆门的两臂，按臂释放锁）→
 > `run.py`（质量腿 + 长程电池 + 活性）；停摆门 `stall_gate.py`；原始结果 `results.json`；

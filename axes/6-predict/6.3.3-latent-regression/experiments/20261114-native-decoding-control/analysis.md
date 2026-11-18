@@ -46,4 +46,4 @@ teacher内容hash仍为c5a3e04c3194464826777ed636a7964743216b02e9ff2df01eb43c90a
 
 父pilot“贪心原生AR循环”观测保留，但其生成退化不能笼统升级为冻结teacher所有概率生成都会同样循环。温度1显著减少特定4-gram循环，是解码混杂被隔离的局部诊断；不构成语言质量或latent机制通过。无需为此再做温度网格、重训或更多同样seed对照。后续架构判别应复用有正常生成能力证据的成熟基线，并保留单因素/训练部署暴露差异，而不是把这套小字节模型的贪心坏流当普遍否证。
 
-支持源码快照在evidence/execution-support，仅作运行后来源固化；按sources.json恢复原仓内位置后才可使用，不能在快照位置直接执行，也没有声称helpers事前已提交。完整结果待新fresh后置验收；旧pilot的有限PASS不提前覆盖本次新结果。
+支持源码快照在evidence/execution-support，仅作运行后来源固化；按 `evidence/execution-support/sources.json` 恢复原仓内位置后才可使用，不能在快照位置直接执行，也没有声称helpers事前已提交。完整结果待新fresh后置验收；旧pilot的有限PASS不提前覆盖本次新结果。

@@ -242,9 +242,9 @@ sub-agent 的产出必须落成实验目录内的规定文件，**口头汇报�
 
 `Δ` 的正负号在不同落盘文件里方向不一，靠散文声明读一次就会读反，所以方向是**机器可读字段**（`delta_direction`，契约见 `harness/research-schema.md` §2.3）：
 
-- **新实验必须声明方向**：`results.json` 的判据串里出现 `正 = …` / `负 = …` / `>1 = …` / `Δ = A − B` 时，顶层 `delta_direction` 必填；`cost_rows` 每行必填。规范方向是 `comparator_minus_arm`（`Δ = 对照 − 实验`，正 = 改善，见 `harness/SCHEMA.md` §17）。
+- **新实验必须声明方向**：`results.json` 逐字段写 `delta_directions` 映射，`cost_rows` 每行写 `delta_direction`（形状与覆盖见 `harness/research-schema.md` §2.3）。`comparator_minus_arm`仅指`Δ = 对照 − 实验`，`arm_minus_comparator`仅指`Δ = 实验 − 对照`；改善与否另由指标升降方向决定，不能把bpc越低越好的约定推广到接受率等越高越好的指标。
 - **原始数字不动**：规范化只在**展示层**做（`atlas/cost-table.md` 的「Δ 方向」列），手写落盘的 `delta` 与 `results.json` 里的数一个都不翻转；标签与源头不符时改标签、不改数字。
-- **机检能判的判，判不了的写清**：`tools/check_tree.py` 校枚举、校 `metric` 方向短语与算式次序、校判据串与 `delta_direction` 一致；没有方向短语的行、以及一个文件里两条判据方向相反的情形，列为「不判」清单（stderr），不替它们选一个。
+- **机检能判的判，判不了的写清**：`tools/check_tree.py` 校枚举、校明确算式次序；`cost_rows`优劣短语仅在该行另明确声明升降偏好时才能换算，未知则列为「不判」（stderr），不猜指标名。结果文件仍逐字段检查声明覆盖，同块多方向不替它选一个；明确操作数的数值检查见 `harness/research-schema.md` §7.1。
 
 ### 17.2 引用必须可解析（锚点 / 裸路径；行号不用于指字段）
 

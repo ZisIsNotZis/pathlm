@@ -6,32 +6,30 @@ dir: "axes/2-depth/2.2.4-parallel-sublayer"
 
 purpose: "普通 decoder-only transformer 一层内「先注意力、再 MLP」串行；工业界常把二者改成并行读同一层输入（PaLM / GPT-J 式）以换吞吐。本项要问：并行子层在**质量-代价前沿**上落在哪——它是不是用可接受的质量代价换到了真实的吞吐/算力收益，值不值得。"
 innovation: "相对普通 decoder-only transformer 的串行残差子层（MLP 读注意力写回之后的状态），把注意力与 MLP 改为**并行读同一层输入**再合并（GPT-J / PaLM 式并行子层）。改动量级：参数近似（并行版少一个 LayerNorm 输入维度，≈ −2d/层），每层 FLOPs 近似；收益应在吞吐/流水侧。"
-expected_effect: "（a）并行子层缩短层内串行依赖，提高吞吐/硬件利用率（业界采用它的理由）；（b）质量面可能有小幅代价；（c）判据必须同时覆盖质量面与代价面，否则只测了它不成立的一半。"
+expected_effect: "待检验预期（不作已获效果）：（a）并行子层缩短层内串行依赖，提高吞吐/硬件利用率（业界采用它的理由）；（b）质量面可能有小幅代价；（c）判据必须同时覆盖质量面与代价面，否则只测了它不成立的一半。"
+
 sota_baseline: "PaLM / GPT-J 的并行子层；本地锚 = 旧格 C3（+0.0458 / +0.0402），现由 `2613` s0 与 `2651` s1 复现，n=2；对照 = stock 串行子层全深度（归一为 100%）。"
-gap: "旧格 C3 只测**质量面**就把并行子层判「明确有害」，**不测业界采用它的理由（吞吐/流水）**——即只量了它不成立的那一半就下结论。本项增量 = 补吞吐/算力面 + 等参数对照 + 大规模复核，给出「质量代价 vs 吞吐收益」的同框账。"
+gap: "两seed质量和依赖图已有证据，实际吞吐未验。 当前可引用解释见conclusion及本轮REPORT；旧动机不作为当前已证事实。"
+
 method: "单因素：固定宽度/层数/训练预算，只改层内子层连接。臂 = {stock 串行子层, 并行子层（attn ∥ MLP）, 并行 + dual-LN（等参数对照）}。基底恒为 stock decoder-only；吞吐/流水面须用等效理论量（层内串行依赖长度 / 每层 FLOPs）表达，**不用墙钟**。"
 validation: "端到端：对照 = stock 串行子层全深度（归一为 100%）+ 等参数 dual-LN 对照臂；客观判据 = clean bpc（序列级，质量面，该不跌/量化代价）+ 层内串行依赖长度与每层 FLOPs（代价面，该跌/该不变）；口径 = clean bpc 与等效理论量，**墙钟不进判据**；必须不变：参数量（dual-LN 对照须与串行版逐位等参）、因果性。"
-objective_criteria: "该跌：clean bpc（序列级，衡量质量代价，须越 0.014 噪声带才算可排序）；必须报：层内串行依赖长度与每层 FLOPs（代价面）；必须不变：等参数对照的参数量、因果性。"
-falsification: "若并行子层在质量面相对 stock 串行子层有可排序代价（旧读数 +0.0458 方向），同时在等效代价面（层内串行依赖 / 每层 FLOPs）也拿不到可兑现的收益 ⇒ 判并行子层在本尺度不划算；若质量代价不越噪声带则可采纳为吞吐优化。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
+objective_criteria: "质量、解析依赖链和实际吞吐分别提供证据；质量过门与依赖缩短均不充分证明吞吐提升。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：质量、解析依赖链和实际吞吐分别提供证据；质量过门与依赖缩短均不充分证明吞吐提升。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
 failure_analysis: ""
-conclusion: "在 13M / 12k 步 / 98.3M token / matched-step 快照 + 0.014 bpc 带下：并行子层（`parallel` / 逐位等参数 `parallel-dual-ln`）相对 stock 串行子层（`sequential`）的质量代价**可排序**（s0 配对 Δ = +0.0458 = 3.27× 带、+0.0402 = 2.87× 带；s1 = +0.0422 = 3.01× 带、+0.0374 = 2.67× 带，两 seed 同号且都越带）；同框的**代价面**给出**真实收益**——层内串行链从 2 段砍到 1 段、每 token 串行步数 16→8（同一时间可并起来的活儿多一倍），而算力只差 0.055%（`parallel-dual-ln` 与基线逐位等参；`parallel` 少一个共享 pre-LN = −4096 = −L·2d）。⇒ 本项 falsification 的第二条件（「等效代价面也拿不到可兑现的收益」）**不成立** ⇒ 不判「不划算」；结论 = **以可排序的质量代价换层内并行度翻倍：本尺度上不是免费的，是否采纳取决于场景**（要吞吐/流水者值、要质量者不值）。**臂完整性**：s1（seed=1，`2651`）四臂全部训完并评测（`sequential` 1.5288 / `parallel` 1.5710 / `parallel-dual-ln` 1.5662 / `dense` 1.5273，各 98.3M token），`results.json::completed_arms` 四臂齐、`pending_arms` 为空 ⇒ 本判为 **n=2** seed（s0 = `2613` + s1 = `2651`），两 seed 同号且都越带、不越尺度外推。字面（预登记判据线）：质量代价越带 ⇒ 代价可排序、代价面齐备、给出场景依赖结论，成立；实质：给出「质量代价 vs 并行度收益」的可操作权衡，不越尺度外推。证据：`axes/2-depth/2.2.3-learned-layer-sum/experiments/2651-inter-layer-topology-s1-13m/analysis.md`（§5 代价面同框表）与 `.../2613-inter-layer-topology-13m/analysis.md`。 判据带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
-conclusion_review: "status = 已完成：本项在 13M/12k 尺度给出明确结论——并行子层的质量代价可排序（+0.0458 = 3.27× 带 / +0.0402 = 2.87× 带），代价面（层内串行依赖 2→1 段、每 token 串行步数 16→8、算力差 0.055%）给出真实收益，故不满足 falsification 的「代价面无收益」条件、不判不划算；结论为场景依赖的权衡。判定边界：n=2（s0 = `2613`、s1 = `2651`，四臂齐；质量代价 +0.0458 / +0.0402 → s1 +0.0422 / +0.0374，两 seed 同号且都越带），不越尺度外推；吞吐/流水面用等效理论量表达（层内串行依赖长度），墙钟不进判据。独立复核（第 1 轮 fresh + 处置 + 第 2 轮 fresh，均非本项 writer）：第 1 轮判 B1（+0.0402 = 2.87× 带，曾被写成「均 >3× 带」）等 1 blocking + 8 non-blocking，已逐条处置（提交 f4c991f）；第 2 轮判「**blocking：无**」（B1 已消除、倍数/区间跨字段一致、无新账实不符）。历轮复核记录见 `.scratch/61-axis2-depth/TICKET.md`（复核者无写文件能力，判词原文在对应 run output log）。"
+conclusion: "支持质量点与理论依赖图，吞吐结论需收窄：2613/2651的parallel相对sequential质量代价+0.0458/+0.0422，dual-ln为+0.0402/+0.0374，两seed同向。层内注意力与FFN读同一输入，依赖链理论可从两段变一段；这不是本实现硬件吞吐翻倍的测量。实际加速取决于并发调度、带宽及资源争用，当前未验收真实流水；不能直接说“要吞吐者就值”。 审计证据见 .scratch/2026-11-13-deep-audit/depth-routing/REPORT.md；本轮静态深审已获REVIEW-6独立接受，不代表新模型复现或机制普遍终判。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
 laws: [7]
-cost_rows:
-  - law: 7
-    change: "并行子层（层内两段串行链砍成一段；`parallel-dual-ln` 与基线逐位等参数）"
-    touches_trunk: true
-    metric: "clean bpc Δ（实验 − stock 串行；正 = 更差）"
-    delta: "+0.0458"
-    delta_direction: arm_minus_comparator
-    comparator: "stock 串行子层（sequential）"
-    scale: "13M / L=8 / 12k 步 / 98,304,000 token / seed 0（s1 同向 +0.0422）"
-    boundary: "质量代价可排序（3.27× 带），换层内并行度翻倍（每 token 串行步数 16→8），算力只差 0.055% ⇒ 不是免费的，是否采纳看场景"
-    source: "axes/2-depth/2.2.3-learned-layer-sum/experiments/2651-inter-layer-topology-s1-13m/analysis.md"
+cost_rows: [{"law": 7, "change": "并行子层（层内两段串行链砍成一段；`parallel-dual-ln` 与基线逐位等参数）", "touches_trunk": true, "metric": "clean bpc Δ（实验 − stock 串行；正 = 更差）", "delta": "+0.0458", "delta_direction": "arm_minus_comparator", "comparator": "stock 串行子层（sequential）", "scale": "13M / L=8 / 12k 步 / 98,304,000 token / seed 0（s1 同向 +0.0422）", "boundary": "仅两种并行配方的质量比较；16→8是理论依赖链，0.055%是解析计算差，不是已兑现吞吐或采纳证据。 当前解释仅由本项conclusion/argument持有。", "source": "axes/2-depth/2.2.3-learned-layer-sum/experiments/2651-inter-layer-topology-s1-13m/analysis.md"}]
+
 experiments:
   - "axes/2-depth/2.2.3-learned-layer-sum/experiments/2651-inter-layer-topology-s1-13m"
   - "axes/2-depth/2.2.3-learned-layer-sum/experiments/2651-inter-layer-topology-s1-13m/analysis.md"
-argument: "（证据只指针，见 2.2.3 的实验目录。）并行子层是「层内怎么排」的问题：串行版把注意力结果当 MLP 输入（层内 2 段串行），并行版让二者同读层输入（1 段）。同框账：质量面 s0 +0.0458 / +0.0402（可排序代价），代价面层内串行依赖 2→1 段、每 token 串行步数 16→8、算力近似不变（`parallel` −0.055%、`parallel-dual-ln` 与基线逐位等参），等参数臂（dual-LN）将「并行的收益」与「参数账」解耦。故它不是免费的、也不是无收益的，是场景依赖的取舍。同组对照 2.2.3 的 dense 臂用于区分「并行接线」与「层间加权和」。本项**无自有实验目录**（按 MAPPING §3 只指针 see 2.2.3；并行读数即 2.2.3 证据目录里的 `parallel` / `parallel-dual-ln` 臂），这是体例而非缺口。"
+argument: "两个seed质量差已记录，依赖图不能证明硬件吞吐。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
 gaps:
   - "吞吐/流水面已给等效理论量（层内串行依赖长度 / 每层 FLOPs），但未做真实流水实现或墙钟外的端到端吞吐代理（本项目约定墙钟不进判据）"
   - "13M/12k 单快照，不越尺度外推"
@@ -43,23 +41,14 @@ role_map:
   reviewer: "fresh 复核者（独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "研究树 integrator（M3 集成；本轴合并与跨轴一致性核对由轴 2 lead 代行）"
 
-milestone:
-  output: "一份「并行子层」的质量-代价同框判决：{stock 串行, 并行, 并行 dual-LN 等参数} 在 13M matched-step（n≥2）下的 clean bpc + 层内串行依赖/每层 FLOPs，对照 stock 串行全深度。"
-  acceptance: "质量代价可分（越噪声带）或明确「不越带」；代价面（层内串行依赖长度）齐备；结论明确「并行子层是否划算」，不越尺度外推。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。两个seed质量差已记录，依赖图不能证明硬件吞吐。", "acceptance": "当前/后续验收：两个seed质量差已记录，依赖图不能证明硬件吞吐。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.4.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "补测并行子层的代价面并与质量面同框"
-    goal: "把旧 C3 只测一半（质量面）的结论补全，判并行子层是否划算"
-    means: "13M、matched-step、{串行, 并行, 并行 dual-LN 等参数} 三臂，报 clean bpc + 层内串行依赖长度/每层 FLOPs，n≥2"
-    acceptance: "三臂等参数对齐；质量代价与代价面收益同框；结论明确划算/不划算"
-    evidence: "axes/2-depth/2.2.3-learned-layer-sum/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）"
-    status: "已完成"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.4.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：两个seed质量差已记录，依赖图不能证明硬件吞吐。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.4.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；两个seed质量差已记录，依赖图不能证明硬件吞吐。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.4.work_packages[0].acceptance。", "evidence": "axes/2-depth/2.2.3-learned-layer-sum/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.2.4.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "已完成"}]
 
 roadmap:
   - "WP1：补代价面并与质量面同框（证据复用 2.2.3）"
 
-status: "已完成"
+status: "judged"
+
 started: "2026-10-13T10:37:02+08:00"
 ended: ""

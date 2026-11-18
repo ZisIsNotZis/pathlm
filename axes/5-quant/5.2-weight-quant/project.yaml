@@ -1,68 +1,61 @@
-# 研究项 SSOT：契约见 harness/research-schema.md，布局见 docs/structure.md §12。
+# 当前科学契约；旧预登记原文见本轮rework-preimages.json，原绑定/读数不改。
 id: "5.2"
 axis: "5 量化轴"
 title: "权重量化"
 dir: "axes/5-quant/5.2-weight-quant"
-
-purpose: "普通 decoder-only transformer 的权重以 fp16 存放在显存里，模型越大越放不下、每次前向的权重访存带宽越紧张。本项要判定：把权重矩阵以低位宽（int8/int4，含分组标尺）存放、推理时反量化用，能否在给定质量（以 fp16 权重 stock 基线为 100%）下降低每参数字节与权重访存，并在「每参数部署字节 → 序列级质量」的代价前沿上占优。"
-innovation: "相对普通 decoder-only transformer 的 fp16 权重：把线性层（attention 投影、FFN、读出）的权重矩阵量化到 int8/int4，按 per-channel / 分组（group-wise）保存标尺与零点，推理时反量化。改动量级：参数量不变，每参数字节从 2 B 降到 ≈1 B（int8）或 ≈0.5 B（int4）+ 标尺开销；每 token FLOPs 不变（除反量化开销）。"
-expected_effect: "（a）每参数部署字节下降（该跌，含标尺）；（b）序列级质量代价小到可接受（该不跌/可排序，须越 0.014 噪声带）；（c）与 `5.1`（KV 量化）/`5.3`（激活量化）划界：本项只压权重，KV 与激活不动，便于把三类量化的代价分开记账。"
+purpose: "成熟校准与朴素权重假量化在明确矩阵分母上的差异。"
+innovation: "当前为所选线性矩阵构造浮点w_hat进行假量化前向，原Parameter保留，朴素对称per-channel/group规则零点固定0；没有实际低位权重打包或低位GEMM。解析每矩阵字节与整模型字节分别计。 依据 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md。"
+expected_effect: "待检验假设而非已交付效果：成熟校准与朴素权重假量化在明确矩阵分母上的差异；同矩阵数值误差与bpc、所选linear/活跃linear/整模型三分母同时给出；未来打包计scale实际精度、embedding及未量化参数、临时浮点副本；当前无真实低位内核节省。"
 sota_baseline: "训练后权重量化 SOTA：GPTQ（Frantar et al. 2023，arXiv:2210.17323，逐层二阶误差补偿的 3–4 bit PTQ）、AWQ（Lin et al. 2024，arXiv:2306.00978，按激活重要性保护显著权重通道）、LLM.int8()（Dettmers et al. 2022，arXiv:2208.07339，离群通道 fp16 混合精度）——三篇标题本轮联网核实（HTTP 200），方法与超参只作设计方向、**不作判据**。本地锚 = fp16 权重 stock 基线（归一为 100%；本轴同一横轴宜用与 `5.1` 相同的 13M trunk = 1.483571 bpc；早期 13M `B0` = 1.5074 bpc（另一训练配方、seq512/6000 步）只作历史锚，运行时须声明用哪一个、**不得跨锚比较**）。"
-gap: "本仓零经验（无旧格；MAPPING §2 的「缺」项）。业界权重量化成熟（GPTQ/AWQ/LLM.int8()，本轮核实 arXiv 编号），**本项不重造 GPTQ/AWQ 算法**（那部分是纯造轮子）⇒ 相对 SOTA 的增量 = ①在 13M 受控设定下把「每参数部署字节（含分组标尺/零点）→ 序列级两腿质量」的前沿量化（业界在 ≥1B 尺度报 ppl/近无损结论，缺这种小尺度受控的含标尺字节账）；②把**权重 vs KV vs 激活**三类量化的代价在**同一质量-代价框架**下分开报（业界多单报一类）。本项只回答权重这一类，不主张超出 GPTQ/AWQ 的算法增益。"
-method: "单因素：固定被测量模型/checkpoint/数据流/评测窗口，只改权重精度。臂 = {fp16（基线）, int8 per-channel, int8 分组, int4 分组}；不训练、不改 KV/激活精度、不新增参数。基底恒为 stock decoder-only。"
-validation: "端到端：对照 = fp16 权重 stock 基线（归一为 100%）；客观判据 = 每参数部署字节（该跌，含标尺）+ clean bpc（该不跌/可排序，须越 0.014 噪声带）+ 长程召回（第二腿，该不塌）；口径 = 解析每参数字节（含标尺）+ clean bpc，**墙钟不进判据**；必须不变 = 因果性与非量化臂逐位不变。 判据带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；长程召回等率类指标走配对 bootstrap / Wilson 95% CI、不跨量纲借用 0.014。"
-objective_criteria: "该跌：每参数部署字节（含标尺；int8 ≈1 B/参数、int4 ≈0.5 B/参数 + 标尺）；该不跌/可排序：clean bpc（须越 0.014 噪声带）；该保持：合成长程召回（第二腿不塌）；必须不变：因果性与非量化臂逐位不变；必须报：标尺/零点开销与分组大小。"
-falsification: "若权重量化的 clean bpc 代价越噪声带且吃掉全部内存收益（每参数字节相近的点位上不占优）⇒ 判该档在本尺度不成立；若分组标尺的字节开销使 int4 反占内存（每参数字节 ≥ fp16）⇒ 判该实现在该分组下不可用；若非量化臂不能逐位还原 ⇒ 判实现有误（对照失效）。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；长程召回等率类指标走配对 bootstrap / Wilson 95% CI、不跨量纲借用 0.014。"
+gap: "可识别的剩余差异：2651当前仅选定linear的float w_hat，原Parameter并存。候选校准协议固定同checkpoint与校准样本，比较朴素group32和GPTQ或AWQ一种机制；只变校准算法，不混位宽/样本/离群规则。 int4一个规则贴带不能否定4位路线；带内不可分不证明无损，解析减半不证明并存浮点副本已节省。 非训练静态核查与协议详见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md。"
+method: "当前已观察/候选协议分界：2651当前仅选定linear的float w_hat，原Parameter并存。候选校准协议固定同checkpoint与校准样本，比较朴素group32和GPTQ或AWQ一种机制；只变校准算法，不混位宽/样本/离群规则。"
+validation: "当前验证协议：同矩阵数值误差与bpc、所选linear/活跃linear/整模型三分母同时给出；未来打包计scale实际精度、embedding及未量化参数、临时浮点副本；当前无真实低位内核节省。 现有原始读数保持，不运行模型。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。质量用同checkpoint的bpc及矩阵数值误差；所选矩阵、活跃linear与整模型字节分别作分母，浮点重建不算已交付低位部署。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+objective_criteria: "当前观测要求而非预定结果：同矩阵数值误差与bpc、所选linear/活跃linear/整模型三分母同时给出；未来打包计scale实际精度、embedding及未量化参数、临时浮点副本；当前无真实低位内核节省。 因果性针对已发出预测，物理释放须单独证据。"
+falsification: "历史预登记规则若与下述相反，已停用，不改原绑定；原文见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。当前否证/不可判边界：int4一个规则贴带不能否定4位路线；带内不可分不证明无损，解析减半不证明并存浮点副本已节省。"
 failure_analysis: ""
-conclusion: "权重量化本地结论（实验 `2651`，13.5M trunk 冻结、纯推理不训练、CPU 口径）：（a）每参数部署字节（值 + 标尺摊薄）与 clean bpc 同框可分：`fp16` = 2.000000 B/参数（bpc 1.483569）· `int8_per_channel` = **1.005515 B/参数（×0.5028）**、`max|配对 Δbpc|` = **0.000305**（5 窗口 seed 2–6）⇒ **不越 0.014 带**（字面读法：该带内不可排序）· `int8_group32`（每 32 值一把标尺）= 1.062500 B/参数（×0.5312）、`max|配对 Δ|` = **0.000117** ⇒ **不越带** · `int4_group32` = **0.562500 B/参数（×0.2812）**、`max|配对 Δ|` = **0.014904** ⇒ **越带（仅超带 +0.000904，贴边；Δ 均值 0.013946 落在带内）**。（b）结论：**int8 在这一档是白赚**——字节约减半、质量代价落在噪声带内；**int4（每 32 值一把标尺）在本规模有损**，按契约回退 int8。行长远大于分组宽 ⇒ 每行一把标尺（per-channel，1.0055）比每 32 值一把（group32，1.0625）更省且质量代价同在带内。（c）`fp16` 臂与 GPU 历史锚 1.483569 在 6 位小数上一致（`bpc_of` 与 `masked_bpc` 两条路径逐位相等）⇒ 本包设备口径未造成差异。验收并列读法（C2 裁决）：milestone 预登记文字（字节账含标尺齐备、质量代价与内存节省同框可分、非量化臂逐位不变）**字面成立**；其实质（不被同字节最强基线支配）**成立**——`int8_per_channel`/`int8_group32` 在更少字节上质量代价不可分辨，`int4_group32` 因越带而**不**支配 fp16。判据带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口），本批 5 窗口满足 ⇒ 在力带即 0.014；召回等率类指标走 Wilson 95% CI、不跨量纲借用；本格无自测在力带。"
-conclusion_review: "自评：判据是「每参数部署字节（含标尺）→ clean bpc + 长程召回」的前沿，字节含标尺摊薄且逐矩阵断言标尺个数（防逐值标尺式口径错误）；单因素隔离由「`fp16` 臂不装补丁 + 三个量化臂装上改 logits / 拆掉逐位还原」硬件证明；12 模块 789504 个死权重被证明只进字节账不进质量读数。局限：单 checkpoint / 单 seed / 单 T=256 / CPU 设备且主表口径与 `5.1` 的 24×16 不同（本包用 24×16@seed2，与锚一致）——不外推到别的尺度、别的行宽、别的标尺粒度。当前（最后一轮）独立复核判词：**OK with notes（blocker 0 / normal 2 / info 3）**，见 `.scratch/66-axis5-quant/REVIEW-52-53.md`；两条 normal（`table.md` 表格空行导致不渲染、`results.json::config.eval.device` 仍写 `cuda` 与实跑 CPU 不符且 `README` §8/§10 仍为 GPU 口径措辞）已由返工 writer 处置。第 2 轮（新的 fresh 上下文，未参与第 1 轮）判词：**PASS** —— 第 1 轮各 blocker/normal 全部落地、**无新 blocker**（新发现仅 2 条**文本自相矛盾**的 normal，均已在收口前改毕）；三包的数字与判据线均**未被事后改动**，见 `.scratch/66-axis5-quant/REVIEW-ROUND2.md`。（本包：`table.md` 渲染与 device 字段已修；info I1「`run_log` 里 Δ锚 标签歧义」为部分修，已登记为局限。）复核者会话无 `exec`/`git` 全视野 ⇒ mtime 顺序与已提交区间其**未能核**，已如实登记。"
-laws: [11]
+conclusion: "2651是浮点权重假量化的数值实验，不是已打包权重的低位部署。int8_per_channel与int8_group32的max|配对Δbpc|分别0.000305/0.000117，在旧0.014带内；int4_group32最大0.014904贴边越带、均值0.013946仍带内，支持本量化器4位更敏感，不是所有4位权重量化失败。1.005515/1.062500/0.562500 B每参数的主表分母为选定线性矩阵（含登记死门），不含所有embedding/归一化等参数；整模型口径另见scope_whole_model。apply_arm保留原浮点Parameter并为F.linear额外捕获w_hat，未交付约减半的实际模型存储、带宽或速度。GPTQ/AWQ不是本地朴素逐块取整的同义词；同解析字节最强基线未完成对撞，不保留“白赚/实质前沿成立”的部署判词。 当前判词与复核范围见 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md；旧完整读数、论证与未测列表保留于同目录preimages.json及各原实验，不作为本轮整项重验收。"
+conclusion_review: "本轮非训练静态科学修订已由独立后置复核接受（.scratch/2026-11-13-deep-audit/time-memory/REVIEW-4.md）。接受范围为当前窄结论、既有证据边界与未执行候选协议，不是新模型复现、真实缓存/低位部署或滚动记忆验收；WP执行进度另记。"
+laws:
+  - 11
 cost_rows:
   - law: 11
     change: "权重 int8 逐通道量化（主干冻结、纯推理）"
     touches_trunk: false
     metric: "max|配对 Δbpc|（5 窗口，非负）与每参数部署字节 1.005515 = fp16 的 ×0.5028"
     delta: "0.000305"
-    delta_direction: arm_minus_comparator
+    delta_direction: "arm_minus_comparator"
     comparator: "fp16 权重（2.0 B/参数、bpc 1.483569）"
     scale: "13.5M trunk 冻结 / 纯推理 / CPU / 5 窗口 seed 2–6（2651）"
-    boundary: "不越 0.014 带 ⇒ 字节约减半而质量不可分辨；int4（每 32 值一把标尺）Δ 均值 0.013946 贴边 ⇒ 按契约回退 int8"
+    boundary: "主分母是所选线性矩阵而非整模型；原Parameter与float w_hat并存，解析位宽+标尺不代表实际减半。同矩阵数值误差与bpc、所选linear/活跃linear/整模型三分母同时给出；未来打包计scale实际精度、embedding及未量化参数、临时浮点副本；当前无真实低位内核节省。 int4一个规则贴带不能否定4位路线；带内不可分不证明无损，解析减半不证明并存浮点副本已节省。 本行原boundary见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json；当前边界见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md。"
     source: "axes/5-quant/5.2-weight-quant/experiments/2651-weight-quant-13m/analysis.md"
 experiments:
   - "axes/5-quant/5.2-weight-quant/experiments/2651-weight-quant-13m"
 argument: "权重量化的收益是**每参数字节/权重访存**，与 KV 量化（每位置字节）和激活量化（中间张量字节）是三类不同的账，必须分开记（本轴 `5.1`/`5.2`/`5.3`）。判定值不值要看「每参数部署字节 → 序列级质量」的前沿，且字节必须含标尺开销——本仓曾因逐值标尺把「省内存」反算成「占内存」（`5.1` 的 `2631`），本项不重蹈。"
 gaps:
-  - "`int4_per_channel`（解析 0.5 + 2/n_in ≈ 0.508 B/参数，本模型最省的解析点）与 `int4 group-8`（0.5 + 2/8 = 0.75）未测；最小实验 = 加两个臂重跑同一套四臂，等效算力 = 13M × 2 臂纯推理"
-  - "离群通道保护（LLM.int8() 式：amax 超阈值的通道留 fp16）未测；它是最可能把 `int4` 代价压回带内的改动，最小实验 = 在 `wq_arms` 上加一条分支重跑四臂"
-  - "`int4_group32` 越带**贴边**（仅超带 +0.000904，逐窗 Δ 均值 0.013946 落在带内）⇒ 结论对聚合口径与窗口组成敏感，已如实标注；宜补更多窗口 seed 或换配对均值口径复测"
-  - "与 `5.1`（KV 量化）/ `5.3`（激活量化）的三类账未在同一张图上并报（由 integrator 核不重复）；本项只回答权重这一类"
-  - "单 checkpoint / 单 seed / 单 T=256 / CPU 设备且行宽固定 ⇒ 不外推到别的 `in_features`（`2/n_in` 会变小）或别的尺度"
-cost_model: "等效理论量：每参数部署字节 = 位宽/8 + 每分组标尺与零点的摊薄（如 int8 per-channel + 2·2 B/组、int4 分组 + 2·2 B/组）；权重与 KV/激活精度独立。layer-passes 每 token 仍为 L、tokens-per-forward 每步 1；每 token FLOPs 不变（反量化是逐元素乘加，不计入主 FLOPs）。考虑 pipelining：权重量化是同一前向内的逐矩阵反量化，不引入额外顺序依赖（按解析字节报，不用时间量）。"
-
+  - "仍需新模型/部署输出的边界：int4一个规则贴带不能否定4位路线；带内不可分不证明无损，解析减半不证明并存浮点副本已节省。；原始未测逐点列表见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
+  - "已完成的非训练核查/候选接口：2651当前仅选定linear的float w_hat，原Parameter并存。候选校准协议固定同checkpoint与校准样本，比较朴素group32和GPTQ或AWQ一种机制；只变校准算法，不混位宽/样本/离群规则。，证据见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md；不安排运行。"
+cost_model: "本地对称权重量化零点为0，每组一把fp16标尺，所选矩阵解析每参数字节=bits/8+2/G（per-channel用行宽替G）；未量化embedding/归一化等另计全模型。当前Parameter和浮点w_hat并存，F.linear仍浮点，标定/取整/反量化有实际开销；主乘加数相同不等于无额外总成本或已省带宽。 详见 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md。"
 role_map:
   owner: "axis5-lead（轴 5 量化轴 lead）"
   writer: "axis5-w5.2（5.2 worker，单一写入者）"
   reviewer: "axis5-reviewer（fresh 独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "tree-integrator（研究树 integrator；本轴合并与跨轴一致性核对由 axis5-lead 代行）"
-
 milestone:
-  output: "一份「权重量化」判决包：{fp16, int8 per-channel, int8 分组, int4 分组} 在 13M 上的每参数部署字节（含标尺）+ clean bpc + 长程召回，对照 fp16 权重 stock 基线（归一为 100%），含 n≥2。"
-  acceptance: "每参数部署字节含标尺账齐备；权重量化相对 fp16 的质量代价与内存节省同框可分（越 0.014 噪声带）或明确「不可分」；非量化臂逐位不变；结论停在「该尺度该档位值不值」，不外推。"
-
+  output: "当前能力问题：成熟校准与朴素权重假量化在明确矩阵分母上的差异"
+  acceptance: "历史预登记已停用且原绑定不改（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json）；当前验收：同矩阵数值误差与bpc、所选linear/活跃linear/整模型三分母同时给出；未来打包计scale实际精度、embedding及未量化参数、临时浮点副本；当前无真实低位内核节省。 int4一个规则贴带不能否定4位路线；带内不可分不证明无损，解析减半不证明并存浮点副本已节省。"
 work_packages:
   - id: "WP1"
-    what: "权重量化最小判决（含标尺字节账）"
-    goal: "给出权重量化在 13M 上的每参数部署字节与序列级质量，判定 int8/int4 是否落在质量-代价前沿占优侧"
-    means: "13M、纯推理不训练，{fp16, int8 per-channel, int8 分组, int4 分组}，报 clean bpc + 每参数部署字节（含标尺）+ 长程召回"
-    acceptance: "每参数字节含标尺账齐备；int8/int4 越/不越噪声带二选一明确；非量化臂逐位不变"
+    what: "历史执行单元《权重量化最小判决（含标尺字节账）》；当前核查范围：成熟校准与朴素权重假量化在明确矩阵分母上的差异"
+    goal: "当前目标：成熟校准与朴素权重假量化在明确矩阵分母上的差异；不预设机制输赢。"
+    means: "当前允许的非训练协议：2651当前仅选定linear的float w_hat，原Parameter并存。候选校准协议固定同checkpoint与校准样本，比较朴素group32和GPTQ或AWQ一种机制；只变校准算法，不混位宽/样本/离群规则。"
+    acceptance: "历史验收文字已停用（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json，不改原绑定）；当前验收：同矩阵数值误差与bpc、所选linear/活跃linear/整模型三分母同时给出；未来打包计scale实际精度、embedding及未量化参数、临时浮点副本；当前无真实低位内核节省。 int4一个规则贴带不能否定4位路线；带内不可分不证明无损，解析减半不证明并存浮点副本已节省。"
     evidence: "axes/5-quant/5.2-weight-quant/experiments/2651-weight-quant-13m/（README/config.json/run.py/wq_arms.py/results.json/table.md/analysis.md/MODEL.md/run_log.txt/selftest_wq.py/mutation_report.json）"
-    review: "已派 fresh 复核（`.scratch/66-axis5-quant/REVIEW-52-53.md`，独立上下文、只读核对字节账/配对 Δ/活性）；已按第 1 轮 normal 返工，第 2 轮判词见 `.scratch/66-axis5-quant/REVIEW-52-53.md`"
+    review: "历史复核记录不适用于本轮；当前返工待新的后置fresh复核。原记录见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
     status: "已完成"
-
 roadmap:
-  - "WP1：权重量化最小判决（含标尺字节账）（已完成，见 conclusion）"
-  - "后续：补 `int4_per_channel` / `int4 group-8` / 离群通道保护三个臂，并把三类账（权重/KV/激活）并入同一图（见 gaps）"
-
-status: "已完成"
+  - "已做非训练核查：2651当前仅选定linear的float w_hat，原Parameter并存。候选校准协议固定同checkpoint与校准样本，比较朴素group32和GPTQ或AWQ一种机制；只变校准算法，不混位宽/样本/离群规则。"
+  - "当前判读与输出：同矩阵数值误差与bpc、所选linear/活跃linear/整模型三分母同时给出；未来打包计scale实际精度、embedding及未量化参数、临时浮点副本；当前无真实低位内核节省。"
+  - "需要新输出的后续边界：int4一个规则贴带不能否定4位路线；带内不可分不证明无损，解析减半不证明并存浮点副本已节省。；不在资源暂停期间执行。"
+status: "judged"
 started: "2026-10-13T11:06:24+08:00"
 ended: "2026-10-14T22:40:00+08:00"

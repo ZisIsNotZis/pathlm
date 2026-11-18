@@ -6,25 +6,31 @@ dir: "axes/3-width/3.2.3-tied-untied"
 
 purpose: "普通 decoder-only transformer 把输入 embedding 与输出读出绑定（U = Eᵀ，省 vocab×d 参数），代价是「概率 = 隐藏状态在 embedding 基下的坐标」这一强约束。本项要判定：解绑（独立 unembed）在小词表 / 小模型尺度对质量与参数量（每 token 等效算力不变）的影响，以及绑定是否约束了读出可见空间，并把结果放进以 tied 为 100% 的质量-参数前沿。"
 innovation: "相对普通 decoder-only transformer 的 tied 读出（U = Eᵀ），把输出投影改成独立参数 U（untied embedding），或部分绑定。改动量级：+vocab×d 参数（本仓 vocab=206 = 205 个不同字节 + 1 个 [mask] 槽 / d=256 时 +52736；大词表下不可 scale）；每 token 输出投影 FLOPs 不变（同是 d×vocab），层数与主干不变。"
-expected_effect: "（a）解绑在小词表上质量可能中性或略优（业界口径），须量化而非假设；（b）代价 = +vocab×d 参数，须放进以 tied 为 100% 的前沿；（c）解绑即放弃「概率 = 状态在 embedding 基的坐标」语义，须报 prob0 / 线性传输是否仍可用。"
-sota_baseline: "权重绑定（Press & Wolf 2017 / Inan 2017：tied 省参数、小模型质量差异小；解绑在大词表/小模型上有时更好但非标准增益）。外部条目标 `记忆·未核`（本环境检索不可用，只作设计方向、不作判据；见 `archive/wiki-legacy/axes/W-width/PRIOR_ART.md` §W4，该文件已随旧树退役归档）。本地最近邻 = 本轴 `3.2.1`（在 tied 桥上加的重参数化）。本地锚 = tied 线性读出（归一为 100%）。"
-gap: "本仓零经验。边界：本项判**绑定 / 解绑**这一二元选择本身；`3.2.1` 判在 tied 之和**加**重参数化（两者参数量口径不同：本项 vocab×d，`3.2.1` 是 2·d²）。相对 SOTA 的增量在固定主干下给「绑定 → (质量, 参数)」的前沿读数，并把「小词表结论不可外推到大词表」写死。"
+expected_effect: "待检验预期：解绑改变读出参数化并增加vocab×d参数；是否改变质量、校准或状态传输必须分别检验，当前没有U/PR质量结果。不以未核业界概括预设质量中性或略优。"
+
+sota_baseline: "Inan et al. 2017，https://arxiv.org/abs/1611.01462：本轮摘要核实绑定输入输出矩阵以减少参数；Press & Wolf等旧引用未在本轮逐文核实。大词表解绑更好之旧概括未核，不作判据。本地锚为tied线性读出，2643无新增U/PR质量读数。"
+
+gap: "2643已有锚重评与准备，无U/PR处理臂质量。绑定已是成熟问题，本项没有已确立独立增量。 当前默认不启动重复验证；只有识别既有工作未回答且可说明的差异后才重开执行设计。"
+
 method: "单因素：固定主干与训练预算，只改输入 / 输出是否绑定。臂 = {tied（stock）, untied（独立 unembed）, 部分绑定}。基底恒为 stock decoder-only；比较须报参数量并要求等训练预算。"
 validation: "端到端：对照 = tied 线性读出（归一为 100%）；客观判据 = clean bpc（该不跌 / 可排序，越 0.014 噪声带）+ 参数量（该报，+vocab×d）+ prob0 / 线性传输可用性（该不变）；口径 = matched-step / 同 token 预算，**墙钟不进判据**；必须不变 = 因果性与评测口径；必须报：小词表与大词表两档（防把小词表结论外推）。 判据带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
-objective_criteria: "该不跌/可排序：clean bpc；必须报：参数增量 = vocab×d = 206×256 = 52736（单列）；必须不变：prob0 / 线性传输语义（tied 下「概率 = 状态在 embedding 基的坐标」，解绑即放弃）；必须报：小词表与大词表两档。"
-falsification: "若解绑相对 tied 的 clean bpc 不越噪声带 ⇒ 判绑定 / 解绑在本尺度质量中性（tied 省参数即占优）；若解绑只有在大词表下才有效、而本仓小词表下不可判 ⇒ 判本尺度不可判、不外推；若解绑提升但代价（vocab×d 不可 scale）使其不占前沿优势 ⇒ 判不采纳。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
+objective_criteria: "T/U/PR需实际处理臂后才可比较绑定影响；单纯解绑与读出重参数化不同，当前零处理臂不判质量中性。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：T/U/PR需实际处理臂后才可比较绑定影响；单纯解绑与读出重参数化不同，当前零处理臂不判质量中性。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
 failure_analysis: ""
-conclusion: ""
-conclusion_review: "**本轮（Phase B）已落**：预登记契约 `experiments/2643-tied-untied-13m/README.md`、实现 `run.py`（独立 unembed `U`、部分绑定 `PR` 两种读出的实验目录内挂法，不改引擎 `pathlm/**`）、单测 `test_2643_tied_untied.py`（含「解绑开关关闭时前向 == 引擎 stock readout」等值门与变异门）、复用门（与 `2641` 的 `U4-s0` 锚逐位初始化对照 + 逐字段 config 对照）；**两个新增臂 `U`/`PR` 未跑出任何读数** ⇒ 本项**尚无本地判决**，`status: 进行中`、`conclusion` 留空。未跑的原因 = 单卡 GPU 互斥锁饥饿：`/tmp/pathlm_gpu.lock` 自 21:38 起被其它轴的长任务占用，本实验三次等锁均未排上（22:18 到 25 min 上限 `rc=9`、22:40 到硬时限放弃），全程未伪造读数、未杀他人进程（见 `2643/analysis.md` 与 `2643/results.json::arms_unrun_reason`）。独立复核未做（无可复核的读数）。"
+conclusion: "缺新增处理臂数据而非目录不可解释：2643/results.json明确n_seeds=0、arms_run=[]、P1_deltas为空，U/PR因当时资源等待未交付；仅tied锚重评、解析参数与准备脚本，不能回答解绑质量。外部Inan论文摘要支持权重绑定的参数共享动机，不支持旧sota字段中“大词表解绑有时更好”的未核概括。下一差异是解绑与读出重参数化的区别及大词表参数账，当前无运行授权。 审计证据见 .scratch/2026-11-13-deep-audit/depth-routing/REPORT.md；本轮静态深审已获REVIEW-6独立接受，不代表新模型复现或机制普遍终判。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
 laws: []
 cost_rows: []
 experiments:
   - "axes/3-width/3.2.3-tied-untied/experiments/2643-tied-untied-13m"
-argument: "tied 与 untied 的本质差别不是「多一层」，而是**语义约束**：tied 把「概率」钉成「状态在 embedding 基的坐标」，解绑放弃该语义以换读出自由度。因此判据必须同时看质量（该不跌/可排序）与语义可用性（prob0 / 线性传输，该不变）与参数（该报 vocab×d），且必须分小词表 / 大词表两档——小词表（本仓 vocab=206）与大词表（100k+）的结论方向可能相反，不得外推。"
-gaps:
-  - "本仓零经验：需先做最小判决（13M、{tied, untied, 部分绑定} 三臂，报 clean bpc + 参数量 + prob0 可用性，n≥2）"
-  - "大词表档未测：本仓 vocab=206，无法判「大词表下解绑是否更好」，须显式记不可判"
-  - "与 `3.2.1`（在 tied 桥上加的重参数化）的边界须由 integrator 核一遍"
+argument: "2643没有U/PR质量处理臂。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
+gaps: ["2643已有锚重评与准备，无U/PR处理臂质量。绑定已是成熟问题，本项没有已确立独立增量。 当前默认不启动重复验证；只有识别既有工作未回答且可说明的差异后才重开执行设计。"]
+
 cost_model: "等效理论量：解绑加 vocab×d 参数（读出层），每 token 输出投影 FLOPs 不变（仍是 d×vocab）；layer-passes 每 token 仍为 L；tokens-per-forward 每步 1。考虑 pipelining：输出投影在出口，不引入额外顺序依赖；参数增量按 vocab×d 单列（大词表下不可 scale）。"
 
 role_map:
@@ -33,25 +39,13 @@ role_map:
   reviewer: "axis3-reviewer（fresh 独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "tree-integrator（研究树 integrator；本轴合并与跨轴一致性核对由 axis3-lead 代行）"
 
-milestone:
-  output: "一份「tied vs untied embedding」判决包：{tied, untied, 部分绑定} 在 13M matched-step 的 clean bpc + 参数量（+vocab×d）+ prob0 / 线性传输可用性，对照 tied 线性读出（stock），含 n≥2，并显式记大词表档不可判。"
-  acceptance: "各臂训练预算对齐；解绑相对 tied 的 clean bpc 可分（越 0.014 噪声带）或明确「不可分」；参数量与 prob0 可用性列齐备；结论明确「本尺度可判 / 大词表档不可判」，不外推。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。2643没有U/PR质量处理臂。", "acceptance": "当前/后续验收：2643没有U/PR质量处理臂。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.3.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "tied vs untied 最小判决（含参数量与语义可用性对照列）"
-    goal: "判定绑定 / 解绑在本尺度对质量的影响，并显式记大词表档不可判"
-    means: "13M、{tied, untied, 部分绑定} 三臂，报 clean bpc + 参数量 + prob0 / 线性传输可用性"
-    acceptance: "三臂预算对齐；解绑相对 tied 有/无越噪声带差异，二选一明确；参数量列与 prob0 可用性列齐备"
-    evidence: "axes/3-width/3.2.3-tied-untied/experiments/"
-    review: "跑完另派 fresh 复核（`harness/SCHEMA.md` §14/§14b）"
-    status: "进行中"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.3.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2643没有U/PR质量处理臂。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.3.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2643没有U/PR质量处理臂。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.3.work_packages[0].acceptance。", "evidence": "axes/3-width/3.2.3-tied-untied/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.2.3.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "进行中"}]
 
-roadmap:
-  - "WP1：tied vs untied 最小判决"
-  - "复核通过后写 conclusion，更新 status"
-  - "**本轮（Phase B）受阻**：GPU 互斥锁饥饿 ⇒ `U`/`PR` 两臂未跑、无读数；下一步最小实验 = `U:0` 一臂 12k（98.3M token 匹配步数）+ 同口径评测（`PR` 可后补），读数即可直接落 `results.json::P1_deltas` 并判「本尺度绑定/解绑是否质量中性」"
+roadmap: ["先采用已核已有工作作为参照；当前独立差异未形成，不默认启动重复验证。", "旧模型计划留存rework-before.json，仅为历史设计，不是排队或资源预约。"]
 
-status: "进行中"
+status: "todo"
+
 started: "2026-10-13T10:57:34+08:00"
 ended: ""

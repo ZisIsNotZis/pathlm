@@ -17,6 +17,7 @@
 import glob
 import os
 import sys
+from pathlib import Path
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -115,7 +116,7 @@ def test_generated_projection_is_exempt_and_only_it():
     # 从根级 glob 派生而不是硬编码文件名单：根级新加一份文档时，扫描面必须跟着扩。
     root_md = {os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "*.md"))}
     authored = (root_md - set(check_meta_layer.NON_FACT_ROOT_DOCS)) | {
-        os.path.relpath(os.path.join(d, f), ROOT)
+        Path(os.path.join(d, f)).relative_to(ROOT).as_posix()
         for d, _, fs in os.walk(os.path.join(ROOT, "docs")) for f in fs if f.endswith(".md")}
     assert authored - set(check_meta_layer.GENERATED) == files, (
         "根级或 docs/ 的元级文档没被扫描面覆盖（新文档漏检 = 这条禁令对它是空的）")

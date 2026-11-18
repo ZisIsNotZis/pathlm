@@ -112,9 +112,48 @@ PLACEHOLDER_RE = re.compile(r"<[^<>\n]{0,80}>|\{[^{}\n]{0,120}\}|\.\.\.|…|path
 #: 一条引用候选：`路径` + 可选一种定位后缀（`::键` / `#标题` / `:行` / `:起始-结束`）。
 #: 前面不能紧跟路径字符（否则是长路径的尾巴）。
 REF_RE = re.compile(
-    r"(?<![\w/.\-])([\w][\w./\-]*\.[A-Za-z0-9]+)"
+    r"(?<![\w/.\-])((?:\.\.?/)*[\w][\w./\-]*\.[A-Za-z0-9]+)"
     r"(?:::([^\s`()），,、。；]+)|#([^\s`()），,、。；]+)|:(\d+)(?:-(\d+))?)?"
 )
+
+# 明确引用保留Unicode字面；未加界定的中文叙述按ASCII文件名边界分词。
+INLINE_CODE_RE = re.compile(r"(`+)(.+?)\1")
+LINK_TARGET_RE = re.compile(r"\]\(([^\s)]+)\)")
+ASCII_BARE_RE = re.compile(r"(?:\.\.?/)*[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:md|yaml|json|py)(?![A-Za-z0-9_.-])")
+# 仅在明确的叙述连接词后切中文前缀；未知中文混合文件名保留并严格报缺失。
+BARE_PROSE_END_RE = re.compile(
+    r"(?:[与和或及的于是写见无为]|现存|现有|已有|当前|原始|原|旧|输出|读取|内置|详见|单列|得到|聚合|臂级|盘上|入口|脚本|实际|必须覆盖|运行环境|本目录|静态|本阶段|本轮恢复)$")
+
+# 仅识别紧邻目标的条件性写出，不按failure等文件名免检，也不豁免失败时读取。
+CONDITIONAL_OUTPUT_RE = re.compile(
+    r"(?:失败|异常)(?:时|后|仍|则|会|才)[^。；;\n]{0,40}?(?:写入|输出|保存|产出|写)\s*`?$")
+
+
+def _bare_targets(target: str, source: Path) -> list[str]:
+    """拆裸叙述，绝不拆明确引用；中文目录和纯中文文件名仍保留。"""
+    if any((base / target).is_file() for base in (ROOT, source.parent)):
+        return [target]  # 真实Unicode混合文件名不能被拆成ASCII尾部。
+    matches = list(ASCII_BARE_RE.finditer(target))
+    # 中文目录不能被当作文件名前的叙述丢弃。
+    if not matches or (matches[0].start() and target[matches[0].start() - 1] in "/."):
+        return [target]
+    targets = []
+    for match in matches:
+        prefix = target[:match.start()]
+        after_filename = matches[0].start() == 0 and match.start() > matches[0].end()
+        if (prefix and any(ord(char) > 127 for char in prefix)
+                and not after_filename and not BARE_PROSE_END_RE.search(prefix)):
+            return [target]  # 不把未知“中文name.md”悄悄解析成另一个已存在的name.md。
+        candidate = match.group()
+        parts = candidate.split("/")
+        bases = (ROOT, source.parent)
+        # 只有首段确是文件、各段也都是文件名时，斜杠才是叙述列表。
+        # 带点的真实目录（即使名字以.md结尾）保留完整路径。
+        is_list = (len(parts) > 1 and all(Path(part).suffix.lower() in BARE_EXTS for part in parts)
+                   and not any((base / parts[0]).is_dir() for base in bases)
+                   and any((base / parts[0]).is_file() for base in bases))
+        targets.extend(parts if is_list else [candidate])
+    return targets
 
 #: 键锚点：`.yaml` / `.json` 里指向一个字段的路径，形如 `status` / `a.b` / `a[0].b`。
 #: 不匹配这把字符表的锚点（`arms.*.x`、`arms.<arm>.x`、`arms[*`）= 模式锚点，只计数、不判。
@@ -276,11 +315,23 @@ def extract(path: Path) -> list[Reference]:
         if in_fence or not line.strip():
             continue
         placeholders = [m.span() for m in PLACEHOLDER_RE.finditer(line)]
+        explicit = [m.span() for m in INLINE_CODE_RE.finditer(line)]
+        explicit += [m.span(1) for m in LINK_TARGET_RE.finditer(line)]
         for m in REF_RE.finditer(line):
             target = m.group(1)
             if _skip_token(target, m.span(1), placeholders):
                 continue
             key_anchor, head_anchor, start, end = m.group(2), m.group(3), m.group(4), m.group(5)
+            literal = any(lo <= m.start(1) and m.end(1) <= hi for lo, hi in explicit)
+            targets = [target] if literal else _bare_targets(target, path)
+            if not literal and key_anchor:
+                # 裸键锚点后的中文是叙述；明确代码引用仍按原字面严格处理。
+                key_anchor = re.split(r"[^\x00-\x7f]", key_anchor, maxsplit=1)[0]
+            # 连接词两边各自是引用，定位后缀只属于最后一个文件。
+            for earlier in targets[:-1]:
+                if Path(earlier).suffix.lower() in BARE_EXTS:
+                    refs.append(Reference(rel, lineno, earlier))
+            target = targets[-1]
             known_ext = Path(target).suffix.lower() in BARE_EXTS
             if key_anchor is not None:
                 anchor = key_anchor.rstrip(".")
@@ -501,8 +552,13 @@ def _line_text(ref: Reference) -> str:
 
 def _declares_absent(ref: Reference) -> bool:
     """引用**之外**的正文是否自述该目标缺失（引用的文件名本身不算声明）。"""
-    line = _line_text(ref).replace(ref.target, "")
-    return any(m in line for m in ABSENT_MARKERS)
+    original = _line_text(ref)
+    line = original.replace(ref.target, "")
+    if any(m in line for m in ABSENT_MARKERS):
+        return True
+    target_at = original.find(ref.target)
+    return (ref.anchor_kind is None and ref.start is None and target_at >= 0
+            and bool(CONDITIONAL_OUTPUT_RE.search(original[:target_at])))
 
 
 def _line_count(rel: str) -> int:

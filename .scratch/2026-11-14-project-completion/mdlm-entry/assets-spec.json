@@ -1,0 +1,153 @@
+{
+  "generated_by": "mdlm-entry 入口情报（CPU，未跑模型）",
+  "date": "2026-11-18",
+  "quality_claim": false,
+  "weights_downloaded": false,
+  "gpu_used": false,
+
+  "identity": {
+    "hf_repo": "kuleshov-group/mdlm-owt",
+    "hf_revision": "d0958fa851335ece6c15260ce0025f030673c0fb",
+    "author_repo": "kuleshov-group/mdlm",
+    "author_commit": "c112c526d193436838c98d81455ee51f90309470",
+    "license_weights": "apache-2.0",
+    "manifest": "captures/source-manifest.json"
+  },
+
+  "weights": [
+    {
+      "file": "model.safetensors",
+      "bytes": 678522728,
+      "hf_lfs_sha256": "47149e73f7552f39ea9776dbe74d925d25237bcf2ed2e2ec03cdff9d51c82aa4",
+      "content_sha256_verified_locally": false,
+      "note": "本地未下载；上行为 HF 声明值，不是本地实测 hash"
+    },
+    {
+      "file": "config.json",
+      "bytes": 489,
+      "blob_sha": "fa7221970209ac7c08db2d167f239d191934c6dc",
+      "sha256": "605429edee54b28322b94c3a018982ddb74bf94e3bf15f4ae7d5fbc73613138c"
+    },
+    {
+      "file": "configuration_mdlm.py",
+      "bytes": 740,
+      "sha256": "0b1fe1d01c0ca375e1b24e06926a78e436b465b12448749cfbaa76318499cec2"
+    },
+    {
+      "file": "modeling_mdlm.py",
+      "bytes": 13776,
+      "sha256": "d952a4de135a662abd25a2ce0f43fb67844e4cb38e034d5957e500957aa422a7"
+    }
+  ],
+
+  "architecture": {
+    "vocab_size": 50258,
+    "hidden_dim": 768,
+    "cond_dim": 128,
+    "n_blocks": 12,
+    "n_heads": 12,
+    "model_length": 1024,
+    "dropout": 0.1,
+    "time_conditioning": false,
+    "torch_dtype": "float32",
+    "params_total_declared": 169627250,
+    "params_reconstructed": 169627218,
+    "buffers_reconstructed": {"rotary_inv_freq": 32},
+    "reconstruction_matches": true,
+    "evidence": "parameter-reconciliation.json"
+  },
+
+  "hard_blocker": {
+    "dependency": "flash_attn",
+    "top_level_imports": [
+      "captures/repo/models/dit.py:4",
+      "captures/hub/modeling_mdlm.py:7"
+    ],
+    "call_sites": [
+      "captures/repo/models/dit.py:115",
+      "captures/repo/models/dit.py:272",
+      "captures/hub/modeling_mdlm.py (apply_rotary_pos_emb / flash_attn_varlen_qkvpacked_func)"
+    ],
+    "windows_wheel_available": false,
+    "pinned_version": "flash-attn==2.5.6 (captures/repo/requirements.yaml)",
+    "measured_absent_in": [
+      ".scratch/2026-11-12-runtime/venv310",
+      ".scratch/2026-11-13-gpu-resume/venv310-cu128",
+      "system python 3.14"
+    ],
+    "workaround_verified": {
+      "what": "按 config.json 重建 DITBackbone 拓扑，注意力换 torch.nn.functional.scaled_dot_product_attention(is_causal=False)",
+      "script": "parameter_reconciliation.py",
+      "proves": "结构拓扑与参数量逐位吻合",
+      "does_not_prove": [
+        "权重数值能正确映射（未读 safetensors）",
+        "替换注意力的输出与 flash-attn 版本逐位一致"
+      ]
+    }
+  },
+
+  "sampling_interfaces": {
+    "repo_lightning_path": {
+      "entry": "captures/repo/main.py:196-199 (mode=sample_eval)",
+      "call_chain": [
+        "main.py:86-117 generate_samples",
+        "diffusion.py:700-719 restore_model_and_sample",
+        "diffusion.py:658-698 _sample (ddpm | ddpm_cache | analytic)",
+        "diffusion.py:612 _ddpm_update / :592 _ddpm_caching_update / :773 _analytic_update",
+        "diffusion.py:782 _denoiser_update (noise_removal)"
+      ],
+      "semi_ar": ["diffusion.py:958 sample_subs_guidance", "diffusion.py:999 restore_model_and_semi_ar_sample"],
+      "prior": "全 mask 先验，diffusion.py:588 _sample_prior",
+      "timesteps": "torch.linspace(1, eps, num_steps+1)",
+      "cost_unit": "一次采样步 = 一次完整 1024-token 前向；总前向次数≈num_steps（semi-ar 为 strides×stride_length 量级）",
+      "runnable_on_this_machine": false,
+      "why_not": "依赖 lightning/hydra/omegaconf/h5py/wandb + flash_attn"
+    },
+    "hf_automodel_path": {
+      "entry": "captures/hub/README.md 示例：AutoModelForMaskedLM.from_pretrained + gpt2 tokenizer",
+      "forward_signature": "MDLM.forward(input_ids, timesteps) -> logits",
+      "has_sampler": false,
+      "note": "只给给定 mask 模式的前向打分；采样循环需自己写"
+    },
+    "parameterizations": {
+      "subs": "diffusion.py:261 _subs_parameterization（发布模型自洽口径，scripts/eval_owt_T_mdlm.sh 用 parameterization=subs）",
+      "d3pm": "diffusion.py:279",
+      "sedd": "diffusion.py:286",
+      "ar": "diffusion.py:639 _ar_sampler",
+      "not_interchangeable": true
+    },
+    "metrics": {
+      "NLL": "diffusion.py:44",
+      "BPD": "diffusion.py:48",
+      "Perplexity": "diffusion.py:58",
+      "generative_perplexity": "diffusion.py:515 compute_generative_perplexity（需外部参考模型）"
+    }
+  },
+
+  "prereg": "PREREG-CANDIDATES.md（草案，未授权 GPU，未跑模型）",
+
+  "minimal_discriminative_16gb": {
+    "candidate_1": {
+      "question": "同算力（顶总前向次数）下，非AR 多步续写 vs AR 逐 token 的质量位次",
+      "status": "未执行，未定协议"
+    },
+    "candidate_2": {
+      "question": "固定 eps 下 num_steps 的饱和点",
+      "status": "未执行，未定协议",
+      "caveat": "发布权重 time_conditioning=false，sigma 内部置零；扫 num_steps 改的是采样器步长而不是模型条件，协议必须写明"
+    },
+    "prerequisite": "先下载 model.safetensors（0.68 GB）并用纯 torch 结构加载抽查；CPU/带宽工作，不占 GPU 锁",
+    "gpu_needed_now": false
+  },
+
+  "existing_results_not_to_reproduce": [
+    "论文 2406.07524 已报告的 OWT 零样本/生成困惑度",
+    ".scratch/2026-11-14-project-completion/decoding/ 已完成的 native-decoding 控制（贪心退化 vs 概率生成）"
+  ],
+
+  "not_applicable": [
+    "不向本项目 enwik8 的 bpc 结论外推（语料与 tokenizer 不同）",
+    "不宣称任何 tok/s 或墙钟加速",
+    "未核：Windows 上 SDPA 是否静默选 flash/cudnn 后端"
+  ]
+}

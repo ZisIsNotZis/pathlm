@@ -1,0 +1,97 @@
+{
+  "script": "health_mdlm.py",
+  "mode": "real-weights",
+  "weights_loaded_tensors": 131,
+  "config": {
+    "_name_or_path": "kuleshov-group/mdlm-owt",
+    "architectures": [
+      "MDLM"
+    ],
+    "auto_map": {
+      "AutoConfig": "configuration_mdlm.MDLMConfig",
+      "AutoModelForMaskedLM": "modeling_mdlm.MDLM"
+    },
+    "cond_dim": 128,
+    "dropout": 0.1,
+    "hidden_dim": 768,
+    "model_length": 1024,
+    "model_type": "mdlm",
+    "n_blocks": 12,
+    "n_heads": 12,
+    "return_dict": false,
+    "time_conditioning": false,
+    "torch_dtype": "float32",
+    "transformers_version": "4.38.2",
+    "vocab_size": 50258
+  },
+  "cpu_only": true,
+  "gpu_used": false,
+  "quality_claim": false,
+  "flash_attn_imported": false,
+  "gates": {
+    "G1_structure": {
+      "reconstructed_parameters": 169627218,
+      "reconstructed_buffers": {
+        "rotary_inv_freq": 32
+      },
+      "reconstructed_total": 169627250,
+      "weights_checked": true,
+      "weights_path": "weights\\model.safetensors",
+      "weights_bytes": 678522728,
+      "weights_bytes_expected": 678522728,
+      "weights_sha256": "47149e73f7552f39ea9776dbe74d925d25237bcf2ed2e2ec03cdff9d51c82aa4",
+      "weights_sha256_expected": "47149e73f7552f39ea9776dbe74d925d25237bcf2ed2e2ec03cdff9d51c82aa4",
+      "weights_sha256_matches": true,
+      "n_weight_tensors": 131,
+      "elements_total": 169627250,
+      "elements_expected": 169627250,
+      "missing_in_weights": [],
+      "unexpected_in_weights": [],
+      "shape_mismatches": [],
+      "verdict": "PASS"
+    },
+    "G2_forward": {
+      "verdict": "PASS",
+      "input": "all-mask (B=2, L=16, mask_index=50257)",
+      "logits_shape": [
+        2,
+        16,
+        50258
+      ],
+      "expected_shape": [
+        2,
+        16,
+        50258
+      ],
+      "logits_all_finite": true
+    },
+    "G3_determinism": {
+      "verdict": "PASS",
+      "sample_bitwise_equal_across_two_runs": true,
+      "forward_bitwise_equal_across_two_calls": true,
+      "num_steps": 4,
+      "seed": 0,
+      "note": "PREREG-CANDIDATES §0.2 的自校验门；不过则实验作废"
+    },
+    "G4_sdpa_backend": {
+      "torch_version": "2.9.1+cu128",
+      "cuda_available": true,
+      "flash_sdp_enabled": true,
+      "mem_efficient_sdp_enabled": true,
+      "math_sdp_enabled": true,
+      "device_used_by_this_gate": "cpu",
+      "verdict": "RECORDED_CPU_ONLY",
+      "does_not_prove": "GPU 上的 flash / mem-efficient 后端实际选中路径"
+    },
+    "G5_time_conditioning": {
+      "verdict": "PASS",
+      "time_conditioning_flag": false,
+      "sigma_zeroed": true,
+      "outputs_identical_for_sigma_0p1_and_9p0": true,
+      "note": "time_conditioning:false ⇒ 扫 num_steps 才是对采样步数的解释，而非隐式条件化"
+    }
+  },
+  "verdict": "PASS",
+  "hard_fails": [],
+  "note": "模型自测，不是真人验收。G4 在 CPU 上只记录，不等于验证 GPU 后端。"
+}

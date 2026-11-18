@@ -82,9 +82,12 @@ def test_check_fails_when_catalog_is_hand_edited(tmp_path, monkeypatch):
     """改一个字符 ⇒ `--check` 失败并打印差异摘要。"""
     hand = tmp_path / "catalog.md"
     shutil.copyfile(build_catalog.OUT, hand)
-    text = hand.read_text(encoding="utf-8")
-    assert text
-    hand.write_text(text.replace("进行中", "已完成", 1), encoding="utf-8")
+    original = hand.read_bytes()
+    assert original
+    mutated = original + b"\n"
+    assert mutated != original, "手改探针必须实际改变生成物字节"
+    hand.write_bytes(mutated)
+    assert hand.read_bytes() != original
     monkeypatch.setattr(build_catalog, "OUT", hand)
     assert build_catalog.main(["--check"]) == 1
 

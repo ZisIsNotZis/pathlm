@@ -196,6 +196,7 @@ class Experiment:
     verdict: str = ""
     basis: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    provenance_missing: list[str] = field(default_factory=list)
 
     @property
     def has_readme(self) -> bool:
@@ -207,7 +208,7 @@ class Experiment:
 
     @property
     def has_results(self) -> bool:
-        return any(f == "results.json" or RUN_RESULTS_RE.match(f) for f in self.files)
+        return any(is_results_file(f) for f in self.files)
 
 
 def _rel_files(tracked: list[str], exp: str) -> list[str]:
@@ -336,6 +337,50 @@ def _entry(exp_files: list[str]) -> str | None:
     return py[0] if py else None
 
 
+def _nested_provenance(root: Path, exp: Experiment, texts: dict[str, str]) -> None:
+    """嵌套读数只凭对应 launch argv 和逐字节源码身份选择入口；不推断可重建。"""
+    nested = [rel for rel in exp.files if "/" in rel and is_results_file(rel)]
+    if not nested:
+        return
+    entries: set[str] = set()
+    launches: list[str] = []
+    for rel in nested:
+        launch = rel.rsplit("/", 1)[0] + ".launch.json"
+        try:
+            result = json.loads(texts[rel])
+            if not isinstance(result.get("resolved_config"), dict) or not result["resolved_config"]:
+                raise ValueError("缺少非空 resolved_config")
+            if launch not in exp.files:
+                raise ValueError("缺少同 run 的 launch.json")
+            argv = json.loads(_read(root, f"{exp.path}/{launch}")).get("argv")
+            if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
+                raise ValueError("launch argv 无效")
+            args = {a.replace("\\", "/") for a in argv}
+            hashes = result.get("code_hashes", {})
+            candidates = []
+            for script in exp.files:
+                full = f"{exp.path}/{script}"
+                if not script.endswith((".py", ".sh")):
+                    continue
+                if not ({full, (root / full).as_posix()} & args):
+                    continue
+                digest = hashlib.sha256((root / full).read_bytes()).hexdigest()
+                if isinstance(hashes, dict) and hashes.get(full) == digest:
+                    candidates.append(script)
+            if len(candidates) != 1:
+                raise ValueError("argv 与 code_hashes 未唯一核实入口")
+            entries.add(candidates[0])
+            launches.append(launch)
+        except (ValueError, TypeError, AttributeError, KeyError, OSError) as exc:
+            exp.provenance_missing.append(f"`{rel}`：{exc}")
+    if len(entries) > 1:
+        exp.provenance_missing.append("嵌套 run 的实际入口冲突，未选择单一入口")
+    if len(entries) == 1 and not exp.provenance_missing:
+        exp.entry = next(iter(entries))
+        exp.command = f"见 {launches[0]}::argv（本机路径需适配）"
+        exp.command_source = f"实际入口 `{exp.entry}`；launch argv 与 results code_hashes 一致，非无参数命令"
+
+
 def _train_evidence(root: Path, exp: str, exp_files: list[str]) -> tuple[str, str] | None:
     """返回 (文件, 命中 token) 或 None：脚本里是否触训练 / 语料 / CUDA。"""
     for rel in exp_files:
@@ -428,6 +473,11 @@ def _verdict(root: Path, tree: "Tree", exp: Experiment) -> None:
         exp.basis.append(f"有入口脚本 `{exp.entry}`，但仓内无 `results*.json`")
         exp.missing.append("落盘数字：仓内没有 `results.json` / `results_*.json`，没有可重跑的对照基准")
         return
+    if exp.provenance_missing and not any("/" not in rel and is_results_file(rel) for rel in exp.files):
+        exp.verdict = "not_reproducible"
+        exp.basis.append("嵌套读数已入库，但配置 / 执行来源尚不能完整核实")
+        exp.missing.extend(exp.provenance_missing)
+        return
     dangling, needs = _code_paths(root, exp.path, list(exp.files), tree)
     if dangling:
         exp.verdict = "not_reproducible"
@@ -460,9 +510,10 @@ def collect(root: Path = ROOT) -> list[Experiment]:
                          files=files, has_project=(root / item / "project.yaml").is_file())
         exp.runs = collect_runs(root, path, list(files))
         texts = {rel: _read(root, f"{path}/{rel}") for rel in files
-                 if rel in ("README.md", "analysis.md", "results.json") or RUN_RESULTS_RE.match(rel)}
+                 if rel in ("README.md", "analysis.md") or is_results_file(rel)}
         exp.entry = _entry(list(files))
         exp.command, exp.command_source = _command(list(files), texts.get("README.md", ""), exp.entry)
+        _nested_provenance(root, exp, texts)
         exp.wall = _wall(texts)
         _verdict(root, tree, exp)
         exps.append(exp)

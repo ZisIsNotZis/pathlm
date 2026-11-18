@@ -5,35 +5,35 @@ title: "diffusion（离散扩散 / 掩码扩散）"
 dir: "axes/6-predict/6.3.1-diffusion"
 
 purpose: "自回归逐 token 生成把生成长度 T 直接变成 T 次顺序前向，长段生成被「顺序依赖次数」卡住。本项要判定：用 K 步（K ≪ T）双向去噪并行刷新整段、换掉 T 步因果 AR，是否能在小尺度 / char 任务上把顺序前向次数与生成长度解耦，同时把质量代价压在以全因果 stock 为 100% 的质量-代价前沿上。"
-innovation: "相对普通 decoder-only transformer（因果自注意力 + 逐位置 AR 目标），改成非因果（双向）注意力 + 掩码 / 离散扩散目标：训练时按噪声调度随机 mask 一部分位置、只对被 mask 位置算损失；推理时从全 mask 出发迭代去噪 K 步，每步并行刷新全段。改动量级：主干宽度 / 层数不变，但注意力的可见集合由因果变双向（同层 FLOPs 主项不变、可并行度变化），另加噪声步条件；每 token 等效 FLOPs 由 AR 的 L 变成 K 步全段前向摊到 T 个位置。"
-expected_effect: "（a）tokens-per-forward ≈ T/K，顺序前向次数由 T 降到 K，顺序依赖与生成长度解耦；（b）质量代价 = 失去严格因果似然（右移建模变弱），须以全因果 AR 为 100% 量化；（c）代价 = 每步是全段双向前向，K 步摊到 T 个位置后每 token 等效 FLOPs 仍高于 AR，必须放进质量-代价前沿而不是只报单点质量。"
-sota_baseline: "离散 / 掩码扩散族：D3PM、Plaid、SEDD、MDLM、LLaDA、Diffusion-LM（外部条目来源标 `记忆·未核`，只作设计方向、不作判据；见 `archive/wiki-legacy/axes/H-horizon/PRIOR_ART.md` §H2 的填空 / 去噪一节与 `atlas/playbook.md`）。本地锚 = 同尺寸 stock 全因果 AR（归一为 100%；13M B0 = 1.5074 bpc 快照）。"
-gap: "本仓零经验（MAPPING §2 无旧格，全仓没有一个扩散对照点）。业界已在离散 / 掩码扩散上做透结构与采样器，本项增量**不是**重造扩散结构，而是：在同尺寸 stock 主干、同 token 预算、同评测口径下，把「K 步双向去噪」的 tokens-per-forward、每 token 等效 FLOPs 与序列级质量同全因果 AR **同框**对照，判定小尺度 / char 任务上值不值。"
+innovation: "2674实际保留非M真值、无独立噪声步条件输入；全mask自由生成及步条件只是候选。固定N时N/K随K增加而下降，层位置代理KLT/N上升。"
+expected_effect: "候选目标是K次全段前向并行生成N个目标位置，顺序轮数为K；实际条件补全的层位置代理KLT/N，非完整FLOPs。扩散可有有效似然界，非AR分解不表示右移建模必弱。本地轨迹CE不是该界，也未完成同信息集生成质量验收。"
+sota_baseline: "已核原文：MDLM（https://arxiv.org/html/2406.07524v1，§3.3–3.5、§5.1）给出掩码扩散的加权似然界与评测；LLaDA（https://arxiv.org/abs/2502.09992，摘要）明确随机mask与逆生成。这里只核机制和评测定义，未复现配方；D3PM/Plaid/SEDD其余旧名单仍未逐篇核。"
+gap: "已有2674的短训练掩码补全读数，不再是零经验；但只遮约25%目标位置、保留右侧真值，指标是首定格条件CE及轨迹CE均值，不是全mask生成质量或有效NELBO。须先对齐MDLM的训练/似然估计与采样承诺，再决定有何未解决差异。"
 method: "单因素：固定主干尺寸 / 数据 / token 预算，只改目标与注意力因果性。臂 = {stock 因果 AR, 掩码扩散（双向 + mask 目标，去噪步数 K∈{1,4,8,16}）, 离散扩散（均匀 / 吸收核）}。基底恒为 stock decoder-only；K=1 即 6.3.2 的一次填空特例，作为两线的连接点。"
-validation: "端到端：对照 = 同尺寸 stock 全因果 AR（归一为 100%）；客观判据 = 序列级 bpc / perplexity（质量，该不跌 / 该跌）+ tokens-per-forward（一次前向刷新的位置数，该涨）+ 每 token 顺序前向次数（该跌）+ 每 token 等效 FLOPs（代价轴，如实报）；口径 = matched-step / 同 token 预算，禁墙钟；必须不变 = 评测集与 clean bpc 口径与 AR 同框、给定种子可复现。"
-objective_criteria: "该涨：tokens-per-forward（一次前向刷新的位置数）；该跌：每 token 顺序前向次数；该不跌：序列级 bpc / 一致率（相对全因果 AR，须越 0.014 噪声带才算可排序）；必须报：每 token 等效 FLOPs（K 步双向）；必须不变：评测口径与 AR 同框、种子可复现。 用哪个带（C1 裁决）：bpc 口径用 0.014 bpc 带（限配对 Δ、≥5 窗口）；tokens-per-forward / 一致率等率类指标走配对 bootstrap / Wilson 95% CI、**不跨量纲借用** 0.014。"
-falsification: "若在 matched-step、同 token 预算下，掩码 / 离散扩散的序列级 bpc 相对全因果 AR 越噪声带恶化，且提高 K（去噪步）不能把它拉回带内 ⇒ 判扩散并行生成在本尺度 / 本任务上不成立。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
-failure_analysis: "假设被本地证据否证 ⇒ 归因（按顺序给证据）：**结构问题为主**——「双向 + 被去噪位置彼此不能条件」把条件依赖整体删掉，证据 = Δ 与 K 几乎无关（K=1→16 只从 +2.6815 变到 +2.6873），说明瓶颈不在「迭代次数/采样器」而在该出口本身；**并含设计/regime 问题**——同一 K=1 出口下 `r ~ U(0,1)` 的变密度训练比 6.3.2 的固定 r=0.25 差 1.61 bpc，说明噪声调度（本实验按契约定的默认）在本步数下未被调好；**不是** baseline 不公平（同 harness、同 token 预算、同评测口径、只读复用同一 AR 参照）也**不是**测量错误（L0 位置集对齐通过、禁墙钟 0 命中）。"
-conclusion: "本地判决（WP1 = `experiments/2674-mdiffusion-13m`，**S = 1500 快照口径**（与 2671 同刻度）、只读臂间增量与排序；复用 6.3.2 的同 harness 并只读其全因果 AR 参照；n≥2 = 模型种子 {0,1}）：**(a) 掩码扩散在本尺度/本任务上不成立**——吸收态掩码扩散臂（训练时 `r ~ U(0,1)`、每位置独立替换为 `[mask]`、只在被 mask 位置算 CE）+ K 步置信度解掩码采样，在**同一批位置 `M`** 上相对全因果 AR 的 teacher-forced bpc 差为 K=1 **+2.6815** [+2.57617, +2.79239]、K=4 **+2.6851** [+2.57898, +2.79591]、K=8 **+2.6866** [+2.58035, +2.79774]、K=16 **+2.6873** [+2.58136, +2.79883]（NELBO 逐步均值 5.0133/5.0275/5.0423）——block 聚类配对 bootstrap 95% CI **全部不含 0 且远越 0.014 bpc 参考带**；参照 = AR 全位置 teacher-forced bpc 2.2704。(b) **提高 K 不能把质量拉回带内**（Δ 随 K 单调变差：+2.6815 → +2.6873；但 K 之间的极差仅 0.006、远小于 CI 半宽 ≈0.11 ⇒ **不把 K 形状当精细可分结论**，主判只看 K=1 就已在点估计上越带约 190 倍）⇒ 契约 §4 的否证条件**整体触发**（「任一 K 越带且提高 K 拉不回」两个子条件都成立）。(c) **K=1 连接点（与 6.3.2）**：本项 K=1 的 Δ **+2.6815** 明显大于 6.3.2 固定 r=0.25 训练的 `fill_bidir_r25` 同 M 口径 Δ **+1.0726** ⇒ 在**同一 K=1 出口**上，「r ~ U(0,1) 的变密度掩码训练」比「固定 r=0.25」差约 1.61 bpc（本刻度的 regime 差，如实报、不外推）；该连接点的**统计裁决**：两个 CI 不相交（+2.57617 > +1.14548）⇒ 二者在本刻度**可区分**，连接点判「不成立（可区分）」，差异来源列为「变密度掩码训练 vs 固定 r=0.25」。(d) 代价面（如实报、不作判据）：一次去噪前向 = 全段一次双向前向（layer-passes = L×T），K 步 ⇒ 每 token 等效 FLOPs = K×L（AR 每 token = L）；tokens-per-forward = |M|/K；每 block 顺序前向次数 = K（AR 为 T−1）——**顺序前向确实由 T 降到 K，但质量代价远超可接受范围**。(e) 未测：离散扩散的**均匀核**臂、噪声调度/采样器扫描、与 6.3.3 同框、更大规模；`L5` 的确定性未获独立验证（见 `gaps`）。"
-conclusion_review: "自评：本项从零读数推到明确否证——掩码扩散（K 步双向去噪）在本快照刻度上相对全因果 AR 的质量差为 +2.68…+2.69 bpc（CI 不含 0、远越 0.014 带），K=1 单点即已越带约 190 倍；K 之间的差异在本数据下不可精细分辨（极差 0.006 ≪ CI 半宽 0.11），但「提高 K 拉不回」在点估计上成立且主判不依赖它。K=1 连接点与 6.3.2 的 `fill_bidir_r25` 同 M 口径：两 CI 不相交 ⇒ **可区分**，故「连接点不可区分」不成立，差异来源列为变密度掩码训练 vs 固定 r=0.25。**当前（最后一轮）独立复核判词**：`.scratch/63-axis6-predict/REVIEW-C1-631.md`（fresh、未参与写作、只读、带 shell）判 **VERDICT: PASS**（blocker 0 · normal 4 · info 3）：主判与 §4 否证条件触发均被其独立复算逐值吻合；4 条 normal 全为**完整性/未收尾**类（`RESUME.md` 未收尾、L3 以 gap 替代、K=1 连接点未显式裁决、AR 侧逐 block 原始量未复制进本项）——已逐条记入 `gaps`，不推翻主判。"
+validation: "条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。条件首定格CE只评价其条件信息集；同任务生成似然须有效似然界或独立生成质量协议，N/K与KLT/N是输出量/层位置代理，不是自由生成验收。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+objective_criteria: "条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。 报N/K、KLT/N及独立完整成本，不以条件CE和AR序列似然作相同量。"
+falsification: "历史预登记，现已停用，不作当前验收：原文见 .scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。旧条件补全轨迹CE不能否证扩散生成；当前区分条件任务与生成任务，只有目标及信息集对齐后才定义可证伪质量条件。"
+failure_analysis: "旧数据支持本实现的条件补全CE较AR的teacher-forced CE高，不能定因于双向结构删除了全部条件依赖：full注意力中mask表征互相可见，后续解掩码还会读取已生成token。K的少量变化不排除训练目标、训练不足、置信冻结策略与信息集不对称；旧结构定因和扩散范式否证撤回。"
+conclusion: "当前可接受的是1500步、两种子、约25%随机位置条件补全的窄观测：首定格CE相对AR同位置teacher forcing的逐block均值差，K=1/4/8/16为+2.6815/+2.6851/+2.6866/+2.6873 bpc，标准库从原始CE和位置数复算吻合。两者信息集不同，差值不是同一生成任务的似然差。旧nelbo_step_mean_bpc只是确定性贪心轨迹上CE的逐步均值，没有建立似然下界；不据此宣布扩散生成在该尺度不成立。实际生成N=|M|而每步处理全长T，层位置代价应为K·L·T/N，旧K·L只适用于N=T。保留原读数与旧判词作历史；K1训练密度差可观察，但不能由两条独立CI定其全部原因。 当前审计与取代关系见 .scratch/2026-11-13-deep-audit/prediction/REPORT.md；本轮未运行模型，待后置独立复核。"
+conclusion_review: "当前非训练科学审计已由fresh reviewer独立接受，见 .scratch/2026-11-13-deep-audit/prediction/REVIEW-4.md；接受范围仅为已明确收窄的本地判读、接口核查与静态审计。已有2674固定预算条件补全的明确本地CE判读；不将其当有效NELBO、生成能力或整个扩散范式否证。 不代表新模型结果、候选协议执行或整个机制最终成功/失败；旧复核历史在接受时快照中保留。"
 laws: [11]
 cost_rows:
   - law: 11
     change: "掩码扩散（每位置独立替换为 `[mask]`、K 步置信度解掩码）"
     touches_trunk: true
-    metric: "teacher-forced bpc Δ（扩散 − 全因果 AR；正 = 更差）"
+    metric: "条件首定格CE与AR同位置teacher-forced CE之差（不同信息集；正 = 数值更高）"
     delta: "+2.6815"
     delta_direction: arm_minus_comparator
     comparator: "全因果 AR（同批位置 teacher-forced bpc 2.2704）"
     scale: "13M / S=1500 快照 / 模型种子 {0,1} / K=1（2674）"
-    boundary: "提高 K 拉不回（K=16 为 +2.6873）；顺序前向确实由 T 降到 K，但质量代价远超 0.014 参考带 ⇒ 代价面收益换不回质量"
+    boundary: "仅条件补全轨迹指标；K=16差为+2.6873，不据此否证扩散生成。实际每token层位置代价KLT/|M|，旧KL分母不适用于本mask子集任务"
     source: "axes/6-predict/6.3.1-diffusion/experiments/2674-mdiffusion-13m/analysis.md"
 experiments:
   - "axes/6-predict/6.3.1-diffusion/experiments/2674-mdiffusion-13m"
 argument: "扩散与 AR 的差别是「全段并行刷新 K 次」对「逐位置刷新 T 次」：两者都在花算力换顺序依赖，因此判据必须同时给顺序前向次数（该跌）、一次前向产出位置数（该涨）与质量（该不跌）；只报单点 bpc 或只报一次前向能出多少位置，都会得出方向相反的结论。本项与 6.3.2 共用一个连接点（K=1 即一次填空）。"
 gaps:
   - "本次只做了 1 个扩散臂 × seed{0,1}；**均匀核离散扩散臂未做**（下一步最小实验 = 同 harness 把腐蚀核换成均匀随机 token，成本 ≈2.5 min/seed GPU）"
-  - "噪声调度只用了契约默认 `r ~ U(0,1)`；未扫调度（K=1 连接点提示变密度训练差 1.61 bpc ⇒ 调度是首要可疑项）"
+  - "训练密度/调度是待检假说；跨实验K1差不能单独定因调度，需训练、信息集及估计器配对。"
   - "`L5` 确定性未获独立验证；writer agent 因 30 min 运行时上限超时退出，未收尾项见 REVIEW-C1-631"
   - "只有 S=1500 快照一种刻度（与 6000 步档不可比）；更大规模未测"
   - "契约 §3 的 L3（用冻结 AR 对生成序列 rescore + 配对差 + CI）**未交付**，以 gap 替代：因为 2671 的 AR checkpoint 未落盘，只能只读复用其读数；下一步最小实验 = 落一个 AR checkpoint 后补 rescore（成本 ≈3 min GPU）"
@@ -41,7 +41,7 @@ gaps:
   - "`RESUME.md` 由超时的 writer 留下、内容停在「未完成」（与本项实际已 finalize 不一致）——事实以 `analysis.md`/`results.json` 为准"
   - "采样器与噪声调度未定（掩码 vs 离散核、吸收 vs 均匀），需在最小判决里定一个默认再扫"
   - "与 6.3.2 / 6.3.3 的边界（一次填空、latent 回归）未在同一实验里排开"
-cost_model: "等效理论量：一次去噪前向 = 全段一次双向前向（layer-passes = L × T），K 步 ⇒ 每 token 等效 FLOPs = K × L（以 AR 每 token 的 L 为单位）；tokens-per-forward ≈ T/K；每 token 顺序前向次数由 1 降到 K/T。考虑 pipelining：段内位置全并行、去噪步间是 K 段顺序依赖。"
+cost_model: "实际条件补全：每轮处理T位置、K轮生成N个mask位置，层位置/token=K·L·T/N；若全段N=T才为K·L。tokens-per-forward=N/K。与带KV缓存AR的比较还须另计注意力、读出、缓存和头部，不能把层位置代理叫完整FLOPs。"
 
 role_map:
   owner: "axis6-lead（轴 6 预测轴 lead）"
@@ -50,23 +50,23 @@ role_map:
   integrator: "tree-integrator（研究树 integrator；本轴合并与跨轴一致性核对由 axis6-lead 代行）"
 
 milestone:
-  output: "一份「扩散并行生成」判决包：{stock 因果 AR, 掩码扩散 K∈{1,4,8,16}, 离散扩散} 在 12.8M（同 harness、实测参数量见 2674 落盘）matched-step / 同 token 预算下的序列级 bpc + tokens-per-forward + 每 token 等效 FLOPs，对照全因果 AR，含 n≥2。"
-  acceptance: "各臂的 tokens-per-forward 确实随 K 上升、每 token 等效 FLOPs 与质量同框可比；扩散臂相对全因果 AR 的质量差可分（越 0.014 噪声带：bpc 口径专用、限配对 Δ、≥5 窗口；率类走配对 bootstrap / Wilson 95% CI、不跨量纲借用——C1 裁决）或明确「不越带」；结论停在「该尺度 / 该任务值不值」，不外推。"
+  output: "候选协议（未执行、不构成训练授权）：条件补全与生成似然的分离；2674实际保留非M真值、无独立噪声步条件输入；全mask自由生成及步条件只是候选。固定N时N/K随K增加而下降，层位置代理KLT/N上升。 原里程碑保存在.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json，旧验收已停用。"
+  acceptance: "候选协议（未执行、不构成训练授权）：条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。 原里程碑保存在.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json，旧验收已停用。"
 
 work_packages:
   - id: "WP1"
-    what: "扩散并行生成的最小判决（含 K 扫描与连接点）"
-    goal: "在没有本地对照点的情况下给出第一个可判结论：K 步双向去噪相对全因果 AR 的质量-代价位置"
-    means: "12.8M（同 harness；实测参数量见 `2674` 落盘）、matched-step、同 token 预算，{AR, 掩码扩散 K=1/4/8/16} 两族（K=1 同时作 6.3.2 的连接点），报 bpc + tokens-per-forward + 每 token 等效 FLOPs，n≥2"
-    acceptance: "各臂齐备且预算对齐；质量差与代价轴同框；结论明确「在本尺度可判 / 不可判」并给否证条件触发情况"
+    what: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。条件补全与生成似然的分离的WP1切片"
+    goal: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。"
+    means: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。2674实际保留非M真值、无独立噪声步条件输入；全mask自由生成及步条件只是候选。固定N时N/K随K增加而下降，层位置代理KLT/N上升。 条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。"
+    acceptance: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。"
     evidence: "axes/6-predict/6.3.1-diffusion/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b，复核排在执行之后）"
+    review: "历史复核记录（不接受当前新候选协议）：跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b，复核排在执行之后） 当前修改需后置fresh复核。"
     status: "被否证"
 
 roadmap:
-  - "WP1：扩散最小判决（AR vs 掩码扩散 K 扫描，K=1 作 6.3.2 连接点）"
-  - "复核通过后写 conclusion，更新 status"
+  - "候选路线（非已执行排程）：条件补全与生成似然的分离；条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。 原路线第1条已归档于.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。"
+  - "候选路线（非已执行排程）：条件补全与生成似然的分离；条件补全仅报告条件首定格CE和信息集；生成似然须有同目标有效似然界或独立质量协议，旧轨迹CE不能触发生成否证。 原路线第2条已归档于.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。"
 
-status: "被否证"
+status: "judged"
 started: "2026-10-13T10:47:00+08:00"
 ended: "2026-10-14T23:10:00+08:00"

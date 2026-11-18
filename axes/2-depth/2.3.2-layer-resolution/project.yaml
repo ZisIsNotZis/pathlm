@@ -6,27 +6,29 @@ dir: "axes/2-depth/2.3.2-layer-resolution"
 
 purpose: "注意力算力随被处理的位置数增长；本项要问：沿深度改变序列**分辨率**（浅层在更粗/更短的序列上工作、深层在更细/全长上工作，先粗后细或层级合并），能否在深层省算力而对序列级质量影响最小。"
 innovation: "相对普通 decoder-only transformer 的「每层都在全长 T 上、分辨率相同」，逐层改变被处理的 token 数：浅层池化/降采样（粗分辨率），深层上采样或合并（细分辨率），或层级式逐段合并。改动量级：深层若处理 n < T 个 token，则该层注意力的 QKᵀ 与加权项按 (n/T)² 缩放下降；新增池化/上采样/合并算子少量参数。"
-expected_effect: "（a）深层在更少 token 上工作 ⇒ 注意力 FLOPs 随 token 数下降，且不减少层数（layer-passes 不变）；（b）代价是降采样可能丢信息（长程/细粒度召回退化），需放进以 stock 全长等分辨率为 100% 的质量-代价前沿。"
+expected_effect: "待检验预期（不作已获效果）：（a）深层在更少 token 上工作 ⇒ 注意力 FLOPs 随 token 数下降，且不减少层数（layer-passes 不变）；（b）代价是降采样可能丢信息（长程/细粒度召回退化），需放进以 stock 全长等分辨率为 100% 的质量-代价前沿。"
+
 sota_baseline: "层级式 / U-Net 式 transformer、Hourglass、Perceiver 的 latent 分辨率、层级合并一族；本地最近邻 = `1.2.4` 动态合并：越往下层 token 越少（时间轴下的可见结构，不同研究项）。本地锚 = stock 全长等分辨率全深度（归一为 100%）。"
-gap: "本仓零经验（MAPPING §2 无旧格）。与 `1.2.4` 动态合并的边界：`1.2.4` 判「合并到更少 token」这条可见结构在**时间轴**下的效果；本项判沿深度的**分辨率 schedule**（先粗后细、层级式）对**深度形状**的效果。两项须由 integrator 核一遍不重复、不矛盾。"
+gap: "Hourglass已有层级分辨率机制，本地无处理臂；与动态合并及因果移位的独立差异未确立。 当前默认不启动重复验证；只有识别既有工作未回答且可说明的差异后才重开执行设计。"
+
 method: "单因素：固定层数与训练预算，只改每层处理的 token 数（分辨率 schedule）。臂 = {stock 全长等分辨率, 先粗后细（浅层降采样、深层全长）, 层级式（逐段合并）, 金字塔（逐层减 token）}。基底恒为 stock decoder-only；比较须对齐总 FLOPs 或总参数。"
 validation: "端到端：对照 = stock 全长等分辨率全深度（归一为 100%）；客观判据 = clean bpc（序列级，该不跌/可排序）+ 每 token 每层平均处理的 token 数与 attention FLOPs（该跌）+ 长程召回（防降采样丢信息，该不变/该跌）；口径 = layer-passes/token 与每层 token 数等等效理论量，**墙钟不进判据**。"
-objective_criteria: "该跌：每 token 每层平均处理的 token 数与 attention FLOPs；该不跌/可排序：clean bpc（序列级，须越 0.014 噪声带）；必须不变：因果性；必须报：长程召回（作降采样损伤的对照列）。"
-falsification: "若分辨率 schedule 在等效算力口径下相对 stock 全长等分辨率既能省 attention FLOPs、又不让 clean bpc 与长程召回越噪声带退化 ⇒ 本手段成立（可采纳）；若降采样导致长程召回显著退化且质量代价吃掉全部算力收益 ⇒ 判逐层分辨率在本尺度不划算。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；长程召回等率类指标走配对 bootstrap / Wilson 95% CI、不跨量纲借用 0.014。"
+objective_criteria: "先与Hourglass区分因果移位、下采样/上采样和预算；新协议需同时衡量信息恢复和实际资源，不以现存算子缺失判机制。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：先与Hourglass区分因果移位、下采样/上采样和预算；新协议需同时衡量信息恢复和实际资源，不以现存算子缺失判机制。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
 failure_analysis: ""
-conclusion: ""
-conclusion_review: "本项无旧格、本仓零经验，尚无本地判决，故 status 未开始。判据与基线按 harness/research-schema.md 预登记（对照 + 客观判据 + 口径 + 否证条件），并把「长程召回」列为必须报的损伤对照列，以防只报 bpc 掩盖降采样丢信息。与 1.2.4 的边界已写进 gap。**本轮（轴 2 lead，2026-10-14）登记 blocker：引擎无逐层分辨率能力，三臂最小判决（对齐总 attention FLOPs）的等效算力成本 ≈ 20–25 min GPU + 60–90 min 实现工时，超出本轮 3h 硬预算 ⇒ 未执行、不谎报 PASS**；下一步见 gaps 首条。第 1 轮独立复核（fresh 上下文，判词见 `.scratch/61-axis2-depth/TICKET.md` §9.18「复核记录（本轮）」）判 **PASS**；其 non-blocking N1（milestone/WP1 的臂表与 gaps 未对平）本轮已处置：`milestone.output`/`acceptance` 与 `WP1.means`/`acceptance` 均写明「本轮先三臂，金字塔补臂 +6–8 min GPU」，与 gaps 末条一致。"
+conclusion: "纯待研：没有本项模型读数。Hourglass原论文摘要已明确下采样/上采样与层级语言模型，故该机制不是本仓新发明。剩余需明确因果移位、恢复输出位置及预算约束，并与1.2.4动态合并区分；本轮仅核机制关联，未核官方实现和完整训练配方。 审计证据见 .scratch/2026-11-13-deep-audit/depth-routing/REPORT.md；本轮静态深审已获REVIEW-6独立接受，不代表新模型复现或机制普遍终判。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
 laws: []
 cost_rows: []
 experiments: []
-argument: "分辨率是深度方向上「每层看多少个位置」的 schedule：它不改层数（layer-passes 不变），只改每层的注意力规模，因此收益落在 attention FLOPs（随 token 数平方缩放）而非 layer-passes 上。判据必须同时看质量（bpc）与长程召回，否则会把「浅层池化带来的局部平滑」误当成无损。"
-gaps:
-  - "本仓零经验：需先做最小判决（13M、{全长, 先粗后细, 层级式} 三臂，对齐总 FLOPs，报 bpc + 长程召回 + 每层 token 数）"
-  - "引擎无逐层分辨率能力（`pathlm/depth_ar.py` 无池化/上采样/层级合并算子）⇒ 本项最小判决被登记为 blocker：需先实现本地前向或走 `.scratch/67-engine-changes/TICKET.md` 受控通道"
-  - "下一步最小实验 + 等效算力成本：三臂 {全长等分辨率, 先粗后细（浅层 2× 池化 → 深层还原）, 层级式合并}，13M/12k，对齐总 attention FLOPs（Σ_l O(n_l²·d)）；每臂 12k 步 ≈ 等效 98.3M token/臂 ≈ 6–8 min GPU，三臂合计 ≈ 20–25 min GPU，另加 60–90 min 本地前向实现工时"
-  - "与 1.2.4 动态合并的边界未整合（两研究项机制重叠）"
-  - "上采样/合并的信息损失与恢复能力未测"
-  - "「金字塔」第四臂（milestone 与 WP1 原文列出）未纳入最小判决的臂表：本轮预算内先保三臂；补臂成本 = +1 臂 ≈ 6–8 min GPU"
+argument: "Hourglass为已有机制，当前先判独立因果/预算差异。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
+gaps: ["Hourglass已有层级分辨率机制，本地无处理臂；与动态合并及因果移位的独立差异未确立。 当前默认不启动重复验证；只有识别既有工作未回答且可说明的差异后才重开执行设计。"]
+
 cost_model: "等效理论量：每 token 的 layer-passes 仍为 L（层数不变）；若第 l 层处理 n_l 个 token，则该层 attention 的 QKᵀ 与加权项按 (n_l/T)² 相对全长缩放下降，总 attention FLOPs = Σ_l O(n_l²·d)；tokens-per-forward 每步 1。考虑 pipelining：分辨率随深度变化使各层计算量不同，层间流水的最慢层决定节拍，须以每层处理 token 数（而非任何时间量）评估。"
 
 role_map:
@@ -35,24 +37,13 @@ role_map:
   reviewer: "fresh 复核者（独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "研究树 integrator（M3 集成；本轴合并与跨轴一致性核对由轴 2 lead 代行）"
 
-milestone:
-  output: "一份「逐层分辨率」判决包：{stock 全长, 先粗后细, 层级式, 金字塔} 在 13M matched-step 下的 clean bpc + 长程召回 + 每层 token 数，对照 stock 全长全深度，含 n≥2 与总 FLOPs 对齐。**本轮先三臂** {全长, 先粗后细, 层级式}（金字塔补臂成本 +6–8 min GPU，见 gaps）——臂表以此口径与 gaps 对平。"
-  acceptance: "各臂总 FLOPs 对齐列齐备（本轮按三臂 {全长, 先粗后细, 层级式} 验收；金字塔补臂后再报四臂）；clean bpc 与长程召回可分（越噪声带）或明确「无差别」；省下的 attention FLOPs 与质量代价同框；结论不越尺度外推。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。Hourglass为已有机制，当前先判独立因果/预算差异。", "acceptance": "当前/后续验收：Hourglass为已有机制，当前先判独立因果/预算差异。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.3.2.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "逐层分辨率最小判决（对齐总 FLOPs + 长程召回）"
-    goal: "判定沿深度的分辨率 schedule 是否在省 attention FLOPs 的同时不损序列级质量"
-    means: "13M、{全长, 先粗后细, 层级式, 金字塔} 四臂（本轮先保三臂 {全长, 先粗后细, 层级式}；金字塔补臂成本 = +1 臂 ≈ 6–8 min GPU，见 gaps），对齐总 FLOPs，报 clean bpc + 长程召回 + 每层 token 数"
-    acceptance: "本轮三臂 {全长, 先粗后细, 层级式} 总 FLOPs 对齐（金字塔补臂后再报四臂）；分辨率 schedule 相对全长有/无可排序差异，二选一明确；长程召回列齐备"
-    evidence: "axes/2-depth/2.3.2-layer-resolution/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）"
-    status: "未开始"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.3.2.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：Hourglass为已有机制，当前先判独立因果/预算差异。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.3.2.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；Hourglass为已有机制，当前先判独立因果/预算差异。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.3.2.work_packages[0].acceptance。", "evidence": "axes/2-depth/2.3.2-layer-resolution/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.3.2.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "未开始"}]
 
-roadmap:
-  - "WP1：逐层分辨率最小判决（对齐总 FLOPs + 长程召回）"
-  - "复核通过后写 conclusion，更新 status"
+roadmap: ["先采用已核已有工作作为参照；当前独立差异未形成，不默认启动重复验证。", "旧模型计划留存rework-before.json，仅为历史设计，不是排队或资源预约。"]
 
-status: "未开始"
+status: "todo"
+
 started: "2026-10-13T10:37:02+08:00"
 ended: ""

@@ -6,79 +6,36 @@ dir: "axes/3-width/3.1.5-channel-sparsity"
 
 purpose: "普通 decoder-only transformer 每 token 激活全部通道，不管该 token 难不难。本项要判定：让每 token 只激活一部分通道（通道极化 / 稀疏激活，按 token 条件选通道子集）能否在**总参数不变**的前提下降低每 token 等效算力（保容量减计算的小尺度版），并放进以 stock 全通道 dense 为 100% 的质量-代价前沿。"
 innovation: "相对普通 decoder-only transformer 的全通道激活，加一个按 token 条件选通道的机制（通道级 top-k 激活 / 门控稀疏 / 极化：一半通道常开、一半条件开），使每 token 只有部分通道参与前向。改动量级：总参数不变，每 token 激活通道数下降 ⇒ 每 token 等效 FLOPs 按激活比例下降，层数不变。"
-expected_effect: "（a）每 token 等效算力下降（激活通道数下降）；（b）代价是「只激活一部分」可能掉质量，须放进以全通道 dense 为 100% 的前沿；（c）与专家轴 `4`（MoE）划界：MoE 是 FFN 层的 token 级专家路由，本项是**通道粒度**稀疏激活。"
-sota_baseline: "稀疏激活 / 条件计算（MoE 的细粒度激活、Mixture-of-Depths 类条件计算、可选激活的稀疏化）。本地零经验（`.scratch/56-restructure/MAPPING.md` §2 无旧格）。本地锚 = stock 全通道激活 dense（归一为 100%）。"
-gap: "两轮已出本地读数（`2644` 四臂、`2687` 四臂），本仓不再是零经验；相对 SOTA 的增量在固定总参数下给「激活比例 × 选择信号 → (算力, 质量)」的两档前沿读数。边界：与专家轴 `4`（MoE）区分——MoE 是**专家粒度**的 token 级路由（归 `4.1`/`4.3`），本项是**通道粒度**稀疏激活；两项须由 integrator 核不重叠、不重复表达。"
+expected_effect: "待检验预期（不作已获效果）：（a）每 token 等效算力下降（激活通道数下降）；（b）代价是「只激活一部分」可能掉质量，须放进以全通道 dense 为 100% 的前沿；（c）与专家轴 `4`（MoE）划界：MoE 是 FFN 层的 token 级专家路由，本项是**通道粒度**稀疏激活。"
+
+sota_baseline: "稀疏激活 / 条件计算（MoE 的细粒度激活、Mixture-of-Depths 类条件计算、可选激活的稀疏化）。本地已有2644/2687两轮质量与选择活性读数，实执行成本声明由本轮审计收窄。本地锚 = stock 全通道激活 dense（归一为 100%）。"
+
+gap: "2644/2687已有质量与活性，完整矩阵执行仍存在；潜在稀疏账不是实际省量。 当前可引用解释见conclusion及本轮REPORT；旧动机不作为当前已证事实。"
+
 method: "单因素：固定总参数与训练预算，只改每 token 激活的通道比例。实跑臂 = {`D`（stock 全通道 dense 锚，复用 `2641` 的 `U4-s0`）, `K50`/`K25`（按 `|pre-activation|` 逐 token 选 512/256 通道，选择器无参数）, `F50`（固定常开前 512 通道，无条件性对照）}；预声明的「门控稀疏」与「真极化」未测，替换关系与判词范围见 `conclusion`（e）。基底恒为 stock decoder-only；各臂总参数逐位对齐 6 962 688。"
-validation: "端到端：对照 = stock 全通道 dense（归一为 100%）；客观判据 = clean bpc（该不跌 / 可排序，越 0.014 噪声带）+ 每 token 平均激活通道比例与等效算力（该跌）+ 活性（通道使用率分布，防坍缩）+ 第二轮的选择器活性（打分器相对位移与逐位置选择翻转率，含 Wilson 95% CI）；口径 = matched-step / 同 token 预算，**墙钟不进判据**；必须不变 = 总参数量与因果性。 判据带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；通道使用率 / 选择翻转率等率类指标走配对 CI、不跨量纲借用 0.014。第二轮另加三支：G1 活性门 → G2 主判 Δ(可学习选择器 − 无参数规则) → G3 前沿门 Δ(可学习选择器 − dense / 固定前缀)；预登记映射按 G1/G2/G3 落三支标签，实测 G2 落带内 ⇒ 映射输出 =「本尺度不可判」（`results.json::verdict_branch.code` = `inconclusive_at_this_scale`），「机制不成立 = 是」是 G3 支配面的映射外补充判读。"
-objective_criteria: "该跌：每 token 平均激活通道比例与等效算力；该不跌/可排序：clean bpc；必须报：通道使用率分布（活性 / 坍缩对照列）；必须不变：总参数量与因果性。"
-falsification: "若通道稀疏激活相对 dense 的质量代价吃掉全部算力收益（等参数下不占前沿优势）⇒ 判在本尺度不成立；若通道使用率坍缩到少数通道（活性消失）⇒ 判该机制失效（`harness/SCHEMA.md` 的活性判据）。 用哪个带（C1 裁决）：clean bpc 差用 0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；通道使用率 / 激活比例等率类指标走配对 bootstrap / Wilson 95% CI、不跨量纲借用 0.014。"
-conclusion: "可学习通道选择器本地结论（实验 `2687`，13M / L=8 / 12k 步 = 98 304 000 token / matched-step；四臂 `D`/`K50`/`F50`/`L50` 都带同一个低秩打分器模块（每层 `A[d,8]`+`B[8,H]`，B 零初始化）⇒ 总参数逐臂逐位 7 044 608、每 token MACs 逐位（`L50` = `K50` = 6 426 112 = dense 的 ×0.860）；`L50` 两 seed，`D`/`K50`/`F50` 复用 `2641`/`2644` 的 checkpoint 并在本实验同一代码路径（= 最终绑定代码）上重评、五个读数与落盘值 4dp 相同，七份臂级读数同 `run.py` 哈希 `2e87bc…` 且都晚于最后一次绑定）：**上一轮判的「条件性有害」不是「无参数选择器」这个实现的毛病——给选择器参数、给它训练信号与负载均衡项、并让选择几乎全部位置都改选之后，条件选通道仍然不在等预算前沿上。**（a）**G1 活性门过（两 seed）**：打分器相对 L2 位移 4.0768 / 3.9599（门槛 0.01），与初始打分器相比的逐位置选择翻转率 0.998228 / 0.999979（门槛 0.05，Wilson 95% CI [0.998124, 0.998327] / [0.999964, 0.999987]）⇒ 「它没被训练动所以没用」这条解释被排除；`B ≡ 0` 起步使初始选择集与 `K50` 逐位相同（单测钉住），所以这一臂确实是「同一份预算、只是被训练」。（b）**G2 主判（`L50` − `K50`，同 k=512、同每 token 6 426 112 MACs、同 7 044 608 参数）**：s0 **+0.0087**、s1 **+0.0028**，两 seed 同号但都落 0.014 带内（0.62× / 0.20× 带）⇒ 按预登记这一档**不可排序**：可学习选择器既没有把条件性从负收益救回来，也没有可分辨地更差。（c）**G3 前沿门**：`L50` 相对 dense 锚（1.5314）= **+0.1068**（s0；s1 用同一锚算 +0.0977，是臂间差、不是配对差，口径见实验 `analysis.md` §3.3）、相对固定前缀 `F50` = **+0.0704 / +0.0666** ⇒ 4.8–7.6 倍带、两 seed 同向。（d）**三个标签的归属（哪一支是预登记映射的输出、哪一支是映射外补充）**：**预登记映射给出的是「本尺度不可判」（只对两实现排序）**——映射的 `mechanism_refuted` 分支要求 G2 可排序更差，实测 G2（`L50`−`K50`）两 seed 都落 0.014 带内 ⇒ `results.json::verdict_branch.code` = `inconclusive_at_this_scale`，这是映射唯一的输出；**「本实现不成立」= 否**（换实现后选择被改写 99.8%、前沿位置没变 ⇒ 上一轮的负结论不是「无参数」这一个实现的毛病）；**「机制不成立」= 是（本尺度、等预算前沿意义上）是 G3 支配面的映射外补充判读**（不是映射的输出；n=2、两 seed 同向，`L50` 相对固定前缀 `F50` 越带 5.0×/4.8×，而 `F50` 同 7 044 608 参数、每 token 更省算力；相对 dense 锚亦越带，其中含 14% 算力的容量税）⇒ 这条路径在本尺度不值得继续，且**不外推**到更大规模（`2644` 的 `gap` 与 `atlas/playbook.md` 定律 8 都提醒规模会改方向）；**「本尺度不可判」= 只对 `L50` 与 `K50` 的排序**，所需条件**不是更多 seed**（按 σ 外推 `n_seeds_needed` = 1，正说明 0.014 是本仓 13M 跨 run 的漂移界而不是标准误），而是换带（预登记的配对 CI，需新契约）或换规模（53.9M 八臂 ≈3 h GPU）。（e）**坍缩门未命中**：`L50`/`K50` 的逐 token 选择一致率 `mode_set_share` = 0.0（Wilson 95% CI 上界 6e-06）、使用熵 `H/logH` = 0.988–0.993（坍缩端 0.900）⇒ 两臂都确实逐 token 换通道，上表的更差不是「选了个寂寞」。（f）**负载均衡项活着但弱**：`aux` 在已训权重上 1.0493 / 1.0265（完美均匀 1.0），加权到 loss 上 0.0105 / 0.0103 ⇒ 选择的改写主要来自直通的任务梯度，本条**不把 `aux` 当独立可归因因素**。判据带：clean bpc 用 0.014 带（限配对 Δ）；选择翻转率/一致率/熵走 Wilson 95% CI 与 batch 聚类 bootstrap，不跨量纲借用。装置披露：`L50` s0 的 12k 步训练跑完后、评测端连撞三处缺陷（设备对齐 ×2、键名适配 ×1），逐条修好并显式重绑后重跑读数，**判据线与判据常数一字未改**（见实验 `analysis.md` §7）。验收并列读法（C2 裁决）：milestone 预登记文字（各臂总参数逐位相等；稀疏相对 dense 的质量代价与算力节省同框可分、或明确「不可分」；通道使用率齐备且非坍缩；结论不越尺度）**字面成立**（参数逐臂 7 044 608、Δ(`L50`−`D`) +0.1068 越带、Δ(`L50`−`K50`) +0.0087/+0.0028 明确落带内、`mode_set_share` 0.0 且 `H/logH` 0.988–0.993、外推限制写在本字段与 `gaps`）；其实质（不被同算力最强基线支配）**否证**——`L50` 被 `F50`（同 7 044 608 参数、无条件固定前缀）**支配**：`F50` 每 token 5 377 536 MACs（dense 的 ×0.719433，比 `L50` 的 ×0.859716 再少 16.3%）而 Δ(`L50`−`F50`) = +0.0704 / +0.0666（5.0× / 4.8× 带、两 seed 同向，正 = `L50` 更差）⇒ 本格不满足「不被同算力的朴素方案支配」这条实质验收。"
-conclusion_review: "自评：四臂的唯一差别是「选择信号」以及「这份选择器预算是否被训练」（同一个打分器模块四臂都在，总参数逐臂逐位 7 044 608、每 token MACs 逐位；`L50` 从 `|pre|` 规则起步且这一点由单测与评测期两列翻转率交叉钉住）；判据线 G1/G2/G3 与判决映射预登记在读数之前（`prereg_binding.json`），且三次装置修复都没碰判据线与判据常数。局限：主判 n=2、matched-step（`L50` 末窗斜率 +0.0040～+0.0059 /1k 步，与 `2644` 的 `K50`/`F50` 同量级）、打分器形态受限、负载均衡项实际很弱 ⇒ 「可学习选择器」这一族的强形态（软门/更大秩/Gumbel）未被覆盖；`L50` vs `D` 的 s1 差是臂间差（dense 锚只有一条 s0 读数）不是配对差。`results.json::verdict_branch.text` 是 `aggregate()` 里预登记时就写好的模板句，它把「带内」说过头了（带内只适用于 `L50` vs `K50`；`L50` vs `D`/`F50` 越带 4.8–7.6 倍）——`verdict_branch.code` 与预登记映射一致，实质读法以实验 `analysis.md` §3.3 / §5 为准；`conclusion`(d) 已把「机制不成立 = 是」标成 G3 支配面的映射外补充判读（映射本身只给「本尺度不可判」），两处不冲突。独立复核：已做（fresh 上下文、未复用执行侧上下文，按 `harness/SCHEMA.md` §14b 排在执行之后），判 `OK with notes`；发布前须修的两条 P1（判词归属、五支复用读数的定序）已处置——归属见本字段上一条（d），定序见实验 `analysis.md` §1 / §7（五支在最终绑定代码上重跑、与第一遍读数逐字段相同）。"
-failure_analysis: "**`WP2` 的假设（给选择器参数与训练信号就能把「条件选通道」救回等预算前沿）在 13M / 12k 步这一格被本地证据否证**，归因按三类分开：① **结构问题（主因）**：把每 token 参与的通道砍到一半，等于把 FFN 的有效宽度砍半——`2644` 已记录「FFN 隐藏比减半」本身要 +0.0395 bpc、它的 `F50`（保参数、固定前缀）也要 +0.0364 ⇒ 本格四臂都先继承了这笔容量税；而「选哪一半」的杠杆（`K50` vs `L50` = +0.0087/+0.0028，带内）远小于「是否保留全部通道」（+0.07～+0.11，越带 5～7.6 倍）。② **设计问题（次因，已量化）**：本条的打分器是低秩（r=8）、无偏置、乘性作用于 `|pre|` 的形态，梯度只经直通 top-k 与负载均衡项；均衡项在近均匀使用下几乎无梯度（`aux` 1.03–1.05、加权 0.010）⇒ 可测的只是「低秩乘性打分器 + 直通梯度」这一族，不是「任意可学习选择器」。③ **innovation 本身失败（在本尺度）**：条件性没有独立收益——两种条件实现相对固定前缀（同参数、更省算力）都越带更差、相对 dense 锚也越带更差（其中含 14% 算力的容量税）⇒ 这条路径在本尺度不值得继续。**不是实现问题**：等值门、变异门、参数同量、嵌套恒等（`L50` 初始选择集 = `K50` 逐位相同）、直通前向精确、键名适配、因果性、复现门（五支复用臂在最终绑定代码上重跑，与第一遍读数逐字段相同、唯一差异是 `code_hash_run_py`）八道门全绿，活性门显示选择被改写 99.8%。"
+validation: "端到端：对照 = stock 全通道 dense（归一为 100%）；客观判据 = clean bpc（该不跌 / 可排序，越 0.014 噪声带）+ 每 token 平均激活通道比例与等效算力（该跌）+ 活性（通道使用率分布，防坍缩）+ 第二轮的选择器活性（打分器相对位移与逐位置选择翻转率，含 Wilson 95% CI）；口径 = matched-step / 同 token 预算，**墙钟不进判据**；必须不变 = 总参数量与因果性。 判据带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；通道使用率 / 选择翻转率等率类指标走配对 CI、不跨量纲借用 0.014。 第二轮G1只表明参数与选择变化，G2未检出两选择器差异，G3只比较已测配方；不再由此追加普遍机制否证。"
+
+objective_criteria: "分别核完整矩阵后的掩码质量、选择变化和真正稀疏执行；L50/K50/F50只代表已测选择器，任务梯度与均衡梯度未消融不能定因。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：分别核完整矩阵后的掩码质量、选择变化和真正稀疏执行；L50/K50/F50只代表已测选择器，任务梯度与均衡梯度未消融不能定因。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
+conclusion: "有成本实现前提缺陷，机制否证需撤回：2644/2687实际forward始终调用全尺寸lin1及lin2，只在中间乘掩码；所以所谓ffn_macs_impl是潜在可跳零项的解析账，不是当前代码执行MACs节省。2687两seed的L50−K50=+0.0087/+0.0028，旧带内；L50−F50=+0.0704/+0.0666，质量更差。可接受“这两种选择配方未显示前沿收益”，不能接受任意条件通道机制已否证，或只有换规模才可能改变结果。G1证明参数/选择发生变化，不单独证明正确任务优化；直通梯度与均衡同时存在，未做任务/辅助梯度因果消融。保留旧质量点，不把解析潜在稀疏成本当实执行收益。 审计证据见 .scratch/2026-11-13-deep-audit/depth-routing/REPORT.md；本轮静态深审已获REVIEW-6独立接受，不代表新模型复现或机制普遍终判。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
+failure_analysis: "当前审计只支持已测实现及配方的观测，不把未越经验带当等价证明，不把活性当充分有效学习，不从终点读数单独定容量或优化因。旧主因归属与普遍机制失败措辞被收窄；原数字和先前字段保留在本轮previous-fields.json，具体区别见本项conclusion及审计报告。"
+
 laws: [7]
-cost_rows:
-  - law: 7
-    change: "FFN 通道掩码：按 |pre-activation| 逐 token 选 512/1024 个隐藏通道参与前向（总参数不变）"
-    touches_trunk: true
-    metric: "clean bpc Δ（按内容选 50% − dense 锚；正 = 更差）"
-    delta: "0.0981"
-    delta_direction: arm_minus_comparator
-    comparator: "dense 全通道锚 `U4-s0`（1.5314）"
-    scale: "13M / L=8 / 12k 步 / 98.3M token / seed 0（2644）"
-    boundary: "越 0.014 带 7.0 倍；实现口径只省 14.2% 每 token MACs（lin1 必须全算）⇒ 「保参数、条件选通道」在本尺度不占前沿；seed 1 同向（Δ vs `D` = +0.0949，`results.json::cross_seed`）"
-    source: "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/analysis.md"
-  - law: 7
-    change: "FFN 通道掩码：固定常开前 512/1024 个隐藏通道（无条件性对照，总参数不变）"
-    touches_trunk: true
-    metric: "clean bpc Δ（固定前缀 50% − dense 锚；正 = 更差）"
-    delta: "0.0364"
-    delta_direction: arm_minus_comparator
-    comparator: "dense 全通道锚 `U4-s0`（1.5314）"
-    scale: "13M / L=8 / 12k 步 / 98.3M token / seed 0（2644）"
-    boundary: "越 0.014 带 2.6 倍；省 28.4% 每 token MACs 换 0.0364 bpc；与「直接减半 FFN 参数」（1.5709）差 0.0031 但两者是两条独立 run 的读数、本项无配对读数 ⇒ 只作参考线、不判；seed 1 同向（Δ vs `D` = +0.0311）"
-    source: "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/analysis.md"
-  - law: 7
-    change: "把「哪些 FFN 通道参与」从固定前缀换成逐 token 按内容选（同 50% 激活比例）"
-    touches_trunk: true
-    metric: "clean bpc Δ（按内容选 50% − 固定前缀 50%；正 = 按内容选更差）"
-    delta: "0.0617"
-    delta_direction: arm_minus_comparator
-    comparator: "固定前缀常开 512 通道臂（1.5678）"
-    scale: "13M / L=8 / 12k 步 / 98.3M token / seed 0（2644）"
-    boundary: "越 0.014 带 4.4 倍且更费算力（每 token MACs +19.8%）⇒ 条件性本身在本设计下为负收益；坍缩门未命中（逐 token 选择一致率 0.0）⇒ 不是退化成固定前缀；seed 1 同向（Δ = +0.0638，`results.json::cross_seed`）"
-    source: "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/analysis.md"
-  - law: 7
-    change: "把「哪些 FFN 通道参与」的选择信号从无参数 `|pre-activation|` top-k 换成可学习低秩打分器（+ Switch 式负载均衡项），同 50% 激活比例、同总参数、同每 token MACs"
-    touches_trunk: true
-    metric: "clean bpc Δ（可学习选择器 − 无参数 `|pre|` 规则；正 = 可学习更差）"
-    delta: "0.0087"
-    delta_direction: arm_minus_comparator
-    comparator: "无参数 `|pre|` 规则臂 `K50`（1.6295）"
-    scale: "13M / L=8 / 12k 步 / 98.3M token / seed 0（2687；四臂总参数逐位 7 044 608、每 token MACs 逐位 6 426 112）"
-    boundary: "落 0.014 带内（0.62× 带）⇒ 两实现之间不可排序；seed 1 同向（Δ = +0.0028，`results.json::pairs`）⇒ 可学习选择器既没救回条件性、也没有可分辨地更差；打分器活性门两 seed 均过（位移 4.08/3.96、选择翻转率 0.9982/0.99998）⇒ 不读成「选择器没被训练动」；只覆盖低秩乘性打分器 + 直通梯度这一族"
-    source: "axes/3-width/3.1.5-channel-sparsity/experiments/2687-learned-channel-selector-13m/analysis.md"
-  - law: 7
-    change: "每 token 只算 512/1024 个 FFN 通道、且这一半由可学习打分器逐 token 选（总参数不变）"
-    touches_trunk: true
-    metric: "clean bpc Δ（可学习选择器 − dense 全通道锚；正 = 更差）"
-    delta: "0.1068"
-    delta_direction: arm_minus_comparator
-    comparator: "dense 全通道锚 `U4-s0`（1.5314）"
-    scale: "13M / L=8 / 12k 步 / 98.3M token / seed 0（2687）"
-    boundary: "越 0.014 带 7.6 倍，且每 token MACs 只省 14.0%（lin1 必须全算）⇒ 可学习选择器也没把条件选通道送进「省算力不吃质量」的区间；相对固定前缀 `F50` 亦越带（+0.0704 / +0.0666，两 seed）⇒ 机制在本尺度无独立收益；不外推到更大规模"
-    source: "axes/3-width/3.1.5-channel-sparsity/experiments/2687-learned-channel-selector-13m/analysis.md"
+cost_rows: [{"law": 7, "change": "完整FFN矩阵间加掩码：按|pre-activation|选512/1024隐藏通道保留非零激活", "touches_trunk": true, "metric": "clean bpc Δ（按内容选 50% − dense 锚；正 = 更差）", "delta": "0.0981", "delta_direction": "arm_minus_comparator", "comparator": "dense 全通道锚 `U4-s0`（1.5314）", "scale": "13M / L=8 / 12k步 / 98.3M token / seed0（2644）", "boundary": "仅2644按内容50%掩码质量；14.2%是旧解析潜在非零MACs节省账，当前仍完整lin1/lin2执行，未兑现实际计算节省。 当前解释仅由本项conclusion/argument持有。", "source": "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/analysis.md"}, {"law": 7, "change": "完整FFN矩阵间加掩码：固定保留前512/1024隐藏通道的非零激活", "touches_trunk": true, "metric": "clean bpc Δ（固定前缀 50% − dense 锚；正 = 更差）", "delta": "0.0364", "delta_direction": "arm_minus_comparator", "comparator": "dense 全通道锚 `U4-s0`（1.5314）", "scale": "13M / L=8 / 12k步 / 98.3M token / seed0（2644）", "boundary": "仅2644固定前缀50%掩码质量；28.4%是旧解析潜在非零MACs节省账，当前完整矩阵执行；与独立U2读数不构成配对推断。 当前解释仅由本项conclusion/argument持有。", "source": "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/analysis.md"}, {"law": 7, "change": "完整FFN矩阵间掩码从固定前缀改为逐token内容选择（50%非零激活）", "touches_trunk": true, "metric": "clean bpc Δ（按内容选 50% − 固定前缀 50%；正 = 按内容选更差）", "delta": "0.0617", "delta_direction": "arm_minus_comparator", "comparator": "固定前缀常开 512 通道臂（1.5678）", "scale": "13M / L=8 / 12k步 / 98.3M token / seed0（2644）", "boundary": "仅2644内容掩码与固定前缀质量差；+19.8%是旧解析潜在非零MACs账差，不是当前物理计算差，也不识别条件性整族的效用。 当前解释仅由本项conclusion/argument持有。", "source": "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/analysis.md"}, {"law": 7, "change": "完整FFN矩阵间掩码从无参数规则改为低秩学习打分器，另加均衡项（50%非零激活）", "touches_trunk": true, "metric": "clean bpc Δ（可学习选择器 − 无参数 `|pre|` 规则；正 = 可学习更差）", "delta": "0.0087", "delta_direction": "arm_minus_comparator", "comparator": "无参数 `|pre|` 规则臂 `K50`（1.6295）", "scale": "13M / L=8 / 12k步 / 98.3M token / seed0（2687）；总参数7 044 608，旧解析潜在非零MACs账6 426 112，非实执行量", "boundary": "仅2687低秩打分器加直通/均衡项与规则掩码；6 426 112为旧潜在稀疏MACs账，不是实执行量；活性变化不能分离任务/辅助梯度原因。 当前解释仅由本项conclusion/argument持有。", "source": "axes/3-width/3.1.5-channel-sparsity/experiments/2687-learned-channel-selector-13m/analysis.md"}, {"law": 7, "change": "完整FFN矩阵间加学习打分器选择的512/1024通道掩码，对照dense", "touches_trunk": true, "metric": "clean bpc Δ（可学习选择器 − dense 全通道锚；正 = 更差）", "delta": "0.1068", "delta_direction": "arm_minus_comparator", "comparator": "dense 全通道锚 `U4-s0`（1.5314）", "scale": "13M / L=8 / 12k步 / 98.3M token / seed0（2687）", "boundary": "仅2687学习掩码与dense质量点；14.0%为旧解析潜在非零MACs节省账，完整矩阵执行未省量；不由已测配方差异否定条件计算整族。 当前解释仅由本项conclusion/argument持有。", "source": "axes/3-width/3.1.5-channel-sparsity/experiments/2687-learned-channel-selector-13m/analysis.md"}]
+
 experiments:
   - "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m"
   - "axes/3-width/3.1.5-channel-sparsity/experiments/2687-learned-channel-selector-13m"
-argument: "「只激活一部分通道」是「保容量减计算」的通道粒度版：总参数不变、每 token FLOPs 下降，与减宽（3.1.1，减容量）方向相反。它必须与 MoE 区分：MoE 在专家粒度上按 token 路由，本项在通道粒度上按 token 选通道，两者记账口径（专家 vs 通道）不同，故边界写进 gap、由 integrator 统一。活性（通道使用率）是必须报的对照列，否则无法区分「真稀疏」与「坍缩到少数通道」。"
-gaps:
-  - "**换规模点**是本格唯一可能翻方向的动作：53.9M 档重跑 `D`/`F50`/`K50`/`L50` 四臂 × 2 seed（按分诊表 §1.1 的 ×2.5 GPU 时间换算 ≈3 h GPU + 评测），且必须**重新预登记**（0.014 带是 13M 口径）；`atlas/playbook.md` 定律 8 已记录「规模会翻转方向」的先例"
-  - "**更强的选择器形态未测**：本格两轮只覆盖「无参数 `|pre|` 规则」与「低秩（r=8）乘性打分器 + 直通梯度」；Switch 式软门（`Σ p_j g_j W2[:,j]`，会改前向数值）、更大秩、Gumbel 采样都没测。最小实验 ≈10 min GPU/臂 × 2 seed，但「软门算不算只改选择信号」属框架性取舍，须先由轴 lead 裁决"
-  - "`K25` 仍只有 seed 0（`2644` 留下的加和项）：补 seed 1 ≈7 min GPU/臂，只把那一档补成 n=2，不改任何判词"
-  - "纸面 MACs 不是实测：`lin1` 全算的实现下不换核时真稀疏核的算力/显存收益未验（同一陷阱见 `atlas/cost-table.md` 定律 11 一节）"
-  - "与专家轴 `4`（MoE）的边界未整合（专家粒度 vs 通道粒度）；本项只作 MoE 线的 13M 代理前哨，专家路由的容量与均衡代价不在本项"
-cost_model: "等效理论量：总参数不变，每 token 激活通道比例 ρ < 1 ⇒ 每 token 等效 FLOPs 按 ≈ρ 缩放；layer-passes 每 token 仍为 L（层数不变）；tokens-per-forward 每步 1。考虑 pipelining：按通道 gather 属同一前向内的稀疏选择，不引入额外顺序依赖（与 MoE 的 token 级专家路由区分）。"
+argument: "2644/2687完整lin1/lin2后mask，不兑现实际省计算，活性不证有效学习。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
+gaps: ["**换规模点**只是可能改变结果的干预之一，并非唯一途径：53.9M 档重跑 `D`/`F50`/`K50`/`L50` 四臂 × 2 seed（按分诊表 §1.1 的 ×2.5 GPU 时间换算 ≈3 h GPU + 评测），且必须**重新预登记**（0.014 带是 13M 口径）；`atlas/playbook.md` 定律 8 已记录「规模会翻转方向」的先例", "**更强的选择器形态未测**：本格两轮只覆盖「无参数 `|pre|` 规则」与「低秩（r=8）乘性打分器 + 直通梯度」；Switch 式软门（`Σ p_j g_j W2[:,j]`，会改前向数值）、更大秩、Gumbel 采样都没测。最小实验 ≈10 min GPU/臂 × 2 seed，但「软门算不算只改选择信号」属框架性取舍，须先由轴 lead 裁决", "`K25` 仍只有 seed 0（`2644` 留下的加和项）：补 seed 1 ≈7 min GPU/臂，只把那一档补成 n=2，不改任何判词", "纸面 MACs 不是实测：`lin1` 全算的实现下不换核时真稀疏核的算力/显存收益未验（同一陷阱见 `atlas/cost-table.md` 定律 11 一节）", "与专家轴 `4`（MoE）的边界未整合（专家粒度 vs 通道粒度）；本项只作 MoE 线的 13M 代理前哨，专家路由的容量与均衡代价不在本项", "先核真实稀疏执行：现forward全尺寸lin1/lin2，不应把ffn_macs_impl潜在稀疏账当实际执行；优化/梯度/选择器机制可在同尺度变化，均须明确新差异。"]
+
+cost_model: "当前forward完整执行lin1和lin2，中间掩码只限制有效信号，不减少已经执行的矩阵乘。旧MACs价签是潜在稀疏核的解析账：须另实现固定前缀切片或动态gather才能兑现，当前不声称实际算量、带宽或显存收益。旧数字保留在原实验及本轮previous-fields.json。"
 
 role_map:
   owner: "axis3-lead（轴 3 宽度轴 lead）"
@@ -86,33 +43,16 @@ role_map:
   reviewer: "axis3-reviewer（fresh 独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "tree-integrator（研究树 integrator；本轴合并与跨轴一致性核对由 axis3-lead 代行）"
 
-milestone:
-  output: "一份「通道极化 / 稀疏激活」判决包：固定总参数下 {全通道, top-k, 门控稀疏, 极化} 在 13M matched-step 的 clean bpc + 每 token 平均激活通道比例与等效 FLOPs + 通道使用率分布，对照 stock 全通道 dense，含 n≥2。"
-  acceptance: "各臂总参数逐位相等；通道稀疏激活相对 dense 的质量代价与算力节省同框可分（越 0.014 噪声带）或明确「不可分」；通道使用率分布齐备且非坍缩；结论不越尺度外推。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。2644/2687完整lin1/lin2后mask，不兑现实际省计算，活性不证有效学习。", "acceptance": "当前/后续验收：2644/2687完整lin1/lin2后mask，不兑现实际省计算，活性不证有效学习。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "通道稀疏激活最小判决（含活性对照列）"
-    goal: "判定通道粒度稀疏激活能否在总参数不变下省每 token 算力且不大掉质量"
-    means: "13M、同总参数，{全通道, top-k, 门控稀疏, 极化} 四臂，报 clean bpc + 激活比例 + 等效 FLOPs + 通道使用率分布"
-    acceptance: "四臂总参数逐位相等；稀疏相对 dense 有/无越噪声带差异，二选一明确；通道使用率分布齐备"
-    evidence: "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/"
-    review: "跑完另派 fresh 复核（`harness/SCHEMA.md` §14/§14b）"
-    status: "被否证"
-  - id: "WP2"
-    what: "可学习通道选择器一臂（打分器 + 负载均衡项），与无参数 `|pre|` 规则和稠密在同一每位置算力/参数预算下比"
-    goal: "判定上一轮「条件性有害」是那个无参数实现的毛病，还是「逐 token 条件选通道」这个机制本身的问题"
-    means: "13M：四臂 `D`/`K50`/`F50`/`L50` 都带同一个低秩打分器模块（每层 `A[d,8]`+`B[8,H]`，B 零初始化），只有 `L50` 训练它；`L50` 的分数 `s = |pre|·exp(g(x))` 直通 top-k + Switch 式负载均衡项；总参数逐臂逐位 7 044 608、每 token MACs 逐位 6 426 112"
-    acceptance: "契约先绑后跑；四臂参数/算力逐位相等；G1 活性门（打分器位移 ≥0.01 且选择翻转率 ≥0.05、Wilson 下界 >0）+ G2 主判 Δ(`L50`−`K50`) 对 0.014 带、两 seed 同向 + G3 前沿门按预登记映射出一个判决；负结论 n≥2"
-    evidence: "axes/3-width/3.1.5-channel-sparsity/experiments/2687-learned-channel-selector-13m/"
-    review: "跑完另派 fresh 复核（`harness/SCHEMA.md` §14/§14b），不得为本项 writer"
-    status: "被否证"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2644/2687完整lin1/lin2后mask，不兑现实际省计算，活性不证有效学习。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2644/2687完整lin1/lin2后mask，不兑现实际省计算，活性不证有效学习。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[0].acceptance。", "evidence": "axes/3-width/3.1.5-channel-sparsity/experiments/2644-channel-sparsity-13m/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "被否证"}, {"id": "WP2", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[1].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2644/2687完整lin1/lin2后mask，不兑现实际省计算，活性不证有效学习。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[1].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2644/2687完整lin1/lin2后mask，不兑现实际省计算，活性不证有效学习。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[1].acceptance。", "evidence": "axes/3-width/3.1.5-channel-sparsity/experiments/2687-learned-channel-selector-13m/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中3.1.5.work_packages[1].review。当前使用本项conclusion与本轮审计来源。", "status": "被否证"}]
 
 roadmap:
   - "WP1：通道稀疏激活最小判决（含活性对照列）——主判两臂已出 seed 1 读数（n=2，同向），判词见 conclusion：质量代价全部越带，条件性方向为负"
   - "WP2：可学习选择器一臂（打分器 + 负载均衡项）——给实现换血之后前沿位置没变、两实现之间不可排序 ⇒ 判词从「本实现」推到「机制（本尺度）」"
   - "本格已无「补上就能改判」的单点动作：剩下的都是加和项（`K25` 的第二 seed、真稀疏核、与 MoE 的边界）或换规模 / 换选择器形态（须新契约，见 gaps）"
 
-status: "被否证"
+status: "judged"
+
 started: "2026-10-13T10:57:34+08:00"
 ended: "2026-10-21T11:30:00+08:00"

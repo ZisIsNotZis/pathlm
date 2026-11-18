@@ -12,9 +12,9 @@
   3. `milestone` 单数：必须是 map 且有 `output` + `acceptance`（不是 list）。
   4. `role_map` 四角色齐：owner / writer / reviewer / integrator。
   5. `work_packages`：每条含 id/what/goal/means/acceptance/evidence/review/status。
-  6. `status` 合法：未开始 / 进行中 / 已完成 / 被否证。
+  6. 顶层 `status` 当前为 judged/todo；旧四态只读兼容并显式警告，WP继续四态。
   7. `cost_model` 禁墙钟/日期（只许等效理论量：FLOPs / layer-passes / tokens-per-forward）。
-  8. `status ∈ {已完成, 被否证}` ⇒ 必须有 `conclusion` + 非空且存在的 `experiments`；
+  8. `status=judged`（及旧已完成/被否证）⇒ 必须有 `conclusion` + 非空且存在的 `experiments`；
      `status = 被否证` ⇒ 还必须有非空 `failure_analysis`（失败归因：设计 / 结构 / innovation，
      见 `harness/research-schema.md` §7）。
   9. `validation` 必须含「对照/基线/stock/SOTA」之一 + 「判据/该涨/该跌」之一 +
@@ -42,6 +42,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import subprocess
 import sys
@@ -57,8 +58,16 @@ import prereg_bind  # noqa: E402  —— 预登记绑定校验只此一份实现
 ROOT = Path(__file__).resolve().parent.parent
 AXES = ROOT / "axes"
 
-VALID_STATUS = ("未开始", "进行中", "已完成", "被否证")
-DONE_STATUS = ("已完成", "被否证")
+VALID_STATUS = ("judged", "todo")
+WP_STATUS = ("未开始", "进行中", "已完成", "被否证")
+LEGACY_STATUS = WP_STATUS
+DONE_STATUS = ("judged", "已完成", "被否证")
+
+
+def status_migration_notes(entries: list[dict]) -> list[str]:
+    return [f"{entry['path']}: 顶层旧状态 {entry['doc'].get('status')!r} 只读兼容；"
+            "研究owner须按本地证据确认 judged/todo，工作包进度另记，不代表整类机制完成或否证"
+            for entry in entries if entry['doc'].get('status') in LEGACY_STATUS]
 
 REQUIRED = (
     "id", "axis", "title", "dir", "purpose", "innovation", "expected_effect",
@@ -86,6 +95,64 @@ WALLCLOCK_RE = re.compile(
     r"毫秒|秒|分钟|小时|latency|\bms/step\b|elapsed|\d{4}-\d{2}-\d{2}"
 )
 
+# 证据文件名中的日期是定位元数据，不是成本指标；只剔除实际存在的文件引用。
+EVIDENCE_FILE_RE = re.compile(
+    r"(?<![\w./-])(?:[\w.-]+/)+[\w.-]+\.(?:md|json|ya?ml|py)"
+    r"(?=$|[\s`#)）。，,；;])")
+
+
+def cost_model_wallclock_match(text: str):
+    def replace(match):
+        return " " * len(match.group()) if (ROOT / match.group()).is_file() else match.group()
+    return WALLCLOCK_RE.search(EVIDENCE_FILE_RE.sub(replace, text))
+
+
+def check_validation(doc: dict, rel: str) -> list[str]:
+    """格式三要素；同源字段必须显式引用，不能用兄弟字段非空自动补齐。"""
+    val = str(doc.get("validation") or "")
+    # Markdown显示文字不是来源；保留真实目标及其明确引用边界。
+    # 包括标签里的backtick，避免把字段显示名再次当作裸本项字段。
+    val = re.sub(r"\[[^\]\n]*\]\(([^)\n]*)\)", r"(\1)", val)
+    references = {}
+    prose = val
+    for key in ("sota_baseline", "objective_criteria"):
+        pattern = r"(?<![A-Za-z0-9_])" + key + r"(?![A-Za-z0-9_])"
+        same_source = False
+        for mention in re.finditer(pattern, val):
+            prefix = val[:mention.start()]
+            link = re.search(r"([\w./-]+)(?:::|#)$", prefix)
+            if link is None:
+                same_source = True  # 未附文件目标的字段名是本项字段。
+            else:
+                target = link.group(1)
+                source = (ROOT / rel).resolve()
+                explicit = prefix.count("`") % 2 or (link.start() > 0 and prefix[link.start() - 1] == "(")
+                if not explicit:
+                    target = check_docs._bare_targets(target, source)[-1]
+                same_source |= target in ("project.yaml", rel) or any(
+                    (base / target).resolve() == source for base in (ROOT, source.parent))
+        references[key] = same_source and bool(
+            isinstance(doc.get(key), str) and doc[key].strip())
+        prose = re.sub(pattern, " ", prose)
+    baseline = references["sota_baseline"] or any(word in prose for word in
+        ("对照", "基线", "stock", "SOTA", "sota", "baseline", "对手", "参照"))
+    objective = references["objective_criteria"] or any(word in prose for word in
+        ("判据", "该涨", "该跌", "必须不变", "criteria", "objective", "可证伪",
+         "应上升", "应下降", "逐token一致", "不影响输出"))
+    metric_text = prose + (" " + doc["objective_criteria"] if references["objective_criteria"] else "")
+    metric = (any(word in metric_text for word in
+        ("口径", "bpc", "FLOPs", "layer-passes", "tokens-per-forward", "perplexity", "acc", "一致率",
+         "字节", "召回率", "准确率", "接受率", "层位置"))
+        or bool(re.search(r"(?<![A-Za-z])(?:CE|NLL|MACs?)(?![A-Za-z])", metric_text)))
+    errors = []
+    if not baseline:
+        errors.append(f"{rel}: validation 缺「与 SOTA/stock 基线对照」")
+    if not objective:
+        errors.append(f"{rel}: validation 缺「客观判据」（该涨/该跌/必须不变）")
+    if not metric:
+        errors.append(f"{rel}: validation 缺口径")
+    return errors
+
 #: 合法提交前缀锚点：`@<7–40 位十六进制>`。
 ANCHOR_RE = re.compile(r"@([0-9a-f]{7,40})")
 #: evidence 里任何 `@` 之后到空白为止的片段（抓 `@FINAL` 这类非法锚点）。
@@ -106,8 +173,8 @@ DELTA_DIRECTIONS = ("comparator_minus_arm", "arm_minus_comparator", "undeclared"
 COST_ROW_DIRECTIONS = ("comparator_minus_arm", "arm_minus_comparator")
 #: 枚举 → 展示层中文短语（`atlas/cost-table.md` 的「Δ 方向」列用这一份，不另抄）。
 DELTA_DIRECTION_LABELS = {
-    "comparator_minus_arm": "正 = 改善",
-    "arm_minus_comparator": "正 = 更差",
+    "comparator_minus_arm": "Δ = 对照 − 实验",
+    "arm_minus_comparator": "Δ = 实验 − 对照",
 }
 #: `results.json` 的方向声明：**字段级映射**（一个文件的不同 Δ 字段可以有不同方向）。
 DELTA_DIRECTIONS_KEY = "delta_directions"
@@ -284,7 +351,7 @@ UNJUDGED: list[str] = []
 def check_cost_row_direction(row: dict, where: str) -> list[str]:
     """`cost_rows[].delta_direction` 必填 + 枚举合法 + 与 `metric` 的方向/算式自洽。
 
-    能机械判的：枚举值、`metric` 的 `正/负/>1 = …` 短语、`Δ = A − B` 算式次序。
+    能机械判的：枚举值、明确算式次序；优劣短语另需明确升降偏好，不猜指标名。
     判不了的：`metric` 自己写成「非负 / |Δ| / 绝对值」（行本身就不带符号）——只校枚举。
     """
     errors: list[str] = []
@@ -296,10 +363,13 @@ def check_cost_row_direction(row: dict, where: str) -> list[str]:
     metric = str(row.get("metric") or "")
     if any(w in metric for w in _UNSIGNED_METRIC_MARKS):
         return errors  # 本行报的是绝对值/记号本身非负 ⇒ 符号不可机判
-    claims = direction_claims(metric)
-    if not claims:
-        UNJUDGED.append(f"{where}: metric 里没有「正 = …」「负 = …」「>1 = …」方向短语，"
-                        f"符号无法机判（delta_direction 仍必填）：{metric!r}")
+    # 优劣不是减法次序。只用明确的升降偏好翻译“更好/更差”，不猜指标名。
+    lower = any(mark in metric for mark in ("越低越好", "越小越好"))
+    higher = any(mark in metric for mark in ("越高越好", "越大越好"))
+    claims = direction_claims(metric) if lower != higher else []
+    if higher and not lower:
+        claims = [("arm_minus_comparator" if direction == "comparator_minus_arm"
+                   else "comparator_minus_arm", raw) for direction, raw in claims]
     for d, raw in claims:
         if d != declared:
             errors.append(f"{where}: metric 的方向声明「{raw}」与 delta_direction="
@@ -310,6 +380,9 @@ def check_cost_row_direction(row: dict, where: str) -> list[str]:
                       f"与 delta_direction={declared!r} 矛盾（数字没变，只是标签对不上）")
     elif fd and not claims and not errors:
         pass
+    if not claims:
+        UNJUDGED.append(f"{where}: 指标升降偏好或优劣短语未明确，优劣不判；"
+                        f"{'已核纯算式' if fd else '仅校方向枚举'}（delta_direction 仍必填）：{metric!r}")
     return errors
 
 
@@ -366,6 +439,41 @@ def _is_number(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
+def check_numeric_comparisons(rel: str, data) -> list[str]:
+    """校显式操作数、差值及数值优劣；不猜自然语言，不作统计显著性判断。"""
+    checks = data.get("numeric_comparisons", [])
+    if not isinstance(checks, list):
+        return [f"{rel}: numeric_comparisons 必须是列表"]
+    errors = []
+    for index, row in enumerate(checks):
+        where = f"{rel}:numeric_comparisons[{index}]"
+        if not isinstance(row, dict):
+            errors.append(f"{where}: 必须是映射")
+            continue
+        vals = [row.get(key) for key in ("arm", "comparator", "delta")]
+        tol = row.get("atol", 1e-6)
+        if (any(not _is_number(v) or not math.isfinite(v) for v in vals)
+                or not _is_number(tol) or not math.isfinite(tol) or tol < 0):
+            errors.append(f"{where}: 操作数须为有限数，atol须有限且非负")
+            continue
+        direction = row.get("delta_direction")
+        goal = row.get("metric_goal")
+        effect = row.get("claimed_effect")
+        if (direction not in COST_ROW_DIRECTIONS or goal not in ("lower", "higher")
+                or effect not in ("better", "worse", "tied")):
+            errors.append(f"{where}: 需明确合法差值方向、metric_goal和claimed_effect")
+            continue
+        arm, comparator, delta = vals
+        expected = comparator - arm if direction == "comparator_minus_arm" else arm - comparator
+        if abs(delta - expected) > tol:
+            errors.append(f"{where}: delta={delta} 与操作数算式 {expected} 不符")
+        gain = comparator - arm if goal == "lower" else arm - comparator
+        observed = "tied" if abs(gain) <= tol else ("better" if gain > 0 else "worse")
+        if effect != observed:
+            errors.append(f"{where}: claimed_effect={effect!r} 与数值方向 {observed!r} 矛盾")
+    return errors
+
+
 def _has_number(obj) -> bool:
     """子树里有没有数字（决定一个 `delta*` 键是「读数」还是「一句话解释」）。"""
     if _is_number(obj):
@@ -390,6 +498,8 @@ def delta_nodes(data) -> list[tuple[str, str]]:
     def walk(obj, path: tuple[str, ...]) -> None:
         if isinstance(obj, dict):
             for k, v in obj.items():
+                if not path and k == "numeric_comparisons":
+                    continue  # 自带算式与方向，避免与原始读数字段重复声明。
                 p = path + (str(k),)
                 if (k not in DELTA_META_KEYS and DELTA_NODE_RE.search(str(k))
                         and _has_number(v)):
@@ -410,7 +520,67 @@ def resolve_delta_direction(mapping, path: str, leaf: str):
         return None
     if path in mapping:
         return mapping[path]
-    return mapping.get(leaf)
+    if leaf in mapping:
+        return mapping[leaf]
+    for cut in range(len(path.split(".")) - 1, 0, -1):
+        prefix = ".".join(path.split(".")[:cut])
+        if prefix in mapping:
+            return mapping[prefix]
+    return None
+
+
+def scoped_delta_declarations(data):
+    """只消费明确映射的数值目标、或非根record唯一直接差值子树的紧邻声明。"""
+    nodes = delta_nodes(data)
+    original = data.get(DELTA_DIRECTIONS_KEY, {}) if isinstance(data, dict) else {}
+    mapping = dict(original) if isinstance(original, dict) else {}
+    errors = []
+    for key in mapping.copy():
+        if not isinstance(key, str):
+            continue
+        target = data
+        try:
+            for seg in key.split("."):
+                target = target[int(seg)] if isinstance(target, list) else target[seg]
+        except (KeyError, ValueError, IndexError, TypeError):
+            continue  # 可能是合法末位键名；孤立键仍由覆盖门拒绝。
+        if _has_number(target) and key not in DELTA_META_KEYS:
+            if (key, key.split(".")[-1]) not in nodes:
+                nodes.append((key, key.split(".")[-1]))
+
+    def walk(obj, path, list_element=False):
+        if isinstance(obj, dict):
+            if list_element and LEGACY_DELTA_DIRECTION_KEY in obj:
+                declared = obj[LEGACY_DELTA_DIRECTION_KEY]
+                candidates = [str(k) for k, v in obj.items() if k not in DELTA_META_KEYS
+                              and DELTA_NODE_RE.search(str(k)) and _has_number(v)]
+                where = ".".join(path)
+                if declared not in DELTA_DIRECTIONS:
+                    errors.append(f"{where}: 行内 delta_direction={declared!r} 非法")
+                elif len(candidates) != 1:
+                    errors.append(f"{where}: 行内 delta_direction 需要唯一直接 Δ 子树，实际 {len(candidates)} 个")
+                else:
+                    scope = ".".join(path + (candidates[0],))
+                    for node, leaf in nodes:
+                        if node == scope or node.startswith(scope + "."):
+                            previous = resolve_delta_direction(mapping, node, leaf)
+                            if previous is not None and previous != declared:
+                                errors.append(f"{node}: 行内方向与显式映射矛盾")
+                            if isinstance(original, dict) and any(
+                                value != declared for key, value in original.items()
+                                if isinstance(key, str) and
+                                (key in (node, leaf) or node.startswith(key + "."))
+                            ):
+                                errors.append(f"{node}: 行内方向与覆盖该子树的显式映射矛盾")
+                            mapping[node] = declared
+            for key, value in obj.items():
+                if key not in DELTA_META_KEYS:
+                    walk(value, path + (str(key),))
+        elif isinstance(obj, list):
+            for i, value in enumerate(obj):
+                walk(value, path + (str(i),), list_element=True)
+    walk(data, ())
+    return nodes, mapping, errors
 
 
 CRITERION_KEY_RE = re.compile(r"(?i)criteri(on|a)")
@@ -459,20 +629,21 @@ def check_results_delta_directions(rel: str, data) -> list[str]:
     """
     if not isinstance(data, dict):
         return []
-    errors: list[str] = []
+    errors: list[str] = check_numeric_comparisons(rel, data)
     if LEGACY_DELTA_DIRECTION_KEY in data:
         errors.append(f"{rel}: 顶部 delta_direction 单值已废弃，换成字段级映射 "
                       f"{DELTA_DIRECTIONS_KEY}（§2.3）")
-    nodes = delta_nodes(data)
-    mapping = data.get(DELTA_DIRECTIONS_KEY)
-    if mapping is None:
+    nodes, mapping, scope_errors = scoped_delta_declarations(data)
+    errors.extend(f"{rel}:{error}" for error in scope_errors)
+    original_mapping = data.get(DELTA_DIRECTIONS_KEY)
+    if original_mapping is None and not mapping:
         if nodes:
             errors.append(f"{rel}: 报了 {len(nodes)} 个 Δ 读数却缺 {DELTA_DIRECTIONS_KEY}"
                           f"（每个 delta 字段都要声明，判不了就写 undeclared）")
         return errors
-    if not isinstance(mapping, dict):
+    if original_mapping is not None and not isinstance(original_mapping, dict):
         return errors + [f"{rel}: {DELTA_DIRECTIONS_KEY} 必须是映射"
-                         f"（字段名/路径 → 枚举），现在是 {type(mapping).__name__}"]
+                         f"（字段名/路径 → 枚举），现在是 {type(original_mapping).__name__}"]
     bad_shape = [k for k in mapping if not isinstance(k, str)]
     if bad_shape:
         errors.append(f"{rel}: {DELTA_DIRECTIONS_KEY} 的键必须是字段名或路径：{bad_shape}")
@@ -487,6 +658,8 @@ def check_results_delta_directions(rel: str, data) -> list[str]:
             covered.add(path)
         elif leaf in mapping:
             covered.add(leaf)
+        elif resolve_delta_direction(mapping, path, leaf) is not None:
+            covered.update(k for k in mapping if isinstance(k, str) and path.startswith(k + "."))
         else:
             errors.append(f"{rel}:{path}: 是 Δ 读数但 {DELTA_DIRECTIONS_KEY} 里没有声明"
                           f"（写字段名 {leaf!r} 或完整路径）")
@@ -533,13 +706,12 @@ def delta_direction_summary() -> str:
             data = json.loads(path.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001 —— 解析失败由 validate_results_files 报
             continue
-        nodes = delta_nodes(data)
+        nodes, mapping, scope_errors = scoped_delta_declarations(data)
         if not nodes:
             continue
         files += 1
-        mapping = data.get(DELTA_DIRECTIONS_KEY) if isinstance(data, dict) else None
         dirs = [resolve_delta_direction(mapping, p, l) for p, l in nodes]
-        if not isinstance(mapping, dict) or "undeclared" in dirs:
+        if scope_errors or None in dirs or "undeclared" in dirs:
             undeclared_files += 1
             for (p, l), d in zip(nodes, dirs):
                 if d != "undeclared":
@@ -668,7 +840,7 @@ def validate_file(path: Path) -> tuple[list[str], dict[str, list[str]], dict[str
 
     # status
     st = doc.get("status")
-    if st not in VALID_STATUS:
+    if st not in VALID_STATUS + LEGACY_STATUS:
         errors.append(f"{rel}: 非法 status={st!r}（合法值：{VALID_STATUS}）")
 
     # milestone 单数
@@ -702,26 +874,19 @@ def validate_file(path: Path) -> tuple[list[str], dict[str, list[str]], dict[str
             for k in WP_REQUIRED:
                 if k not in wp:
                     errors.append(f"{rel}: work_packages[{i}] 缺 {k}")
-            if wp.get("status") is not None and wp["status"] not in VALID_STATUS:
+            if wp.get("status") is not None and wp["status"] not in WP_STATUS:
                 errors.append(f"{rel}: work_packages[{i}] 非法 status={wp['status']!r}")
 
     # cost_model 禁墙钟/日期
     cm = doc.get("cost_model")
     if cm is not None:
-        m = WALLCLOCK_RE.search(str(cm))
+        m = cost_model_wallclock_match(str(cm))
         if m:
             errors.append(f"{rel}: cost_model 含墙钟/日期指标 {m.group(0)!r}"
                           f"（只许 FLOPs / layer-passes / tokens-per-forward 等等效理论量）")
 
     # validation 三要素（对照 + 判据 + 口径）
-    val = str(doc.get("validation") or "")
-    if not any(w in val for w in ("对照", "基线", "stock", "SOTA", "sota", "baseline")):
-        errors.append(f"{rel}: validation 缺「与 SOTA/stock 基线对照」")
-    if not any(w in val for w in ("判据", "该涨", "该跌", "必须不变", "criteria", "objective")):
-        errors.append(f"{rel}: validation 缺「客观判据」（该涨/该跌/必须不变）")
-    if not any(w in val for w in ("口径", "bpc", "FLOPs", "layer-passes",
-                                  "tokens-per-forward", "perplexity", "acc", "一致率")):
-        errors.append(f"{rel}: validation 缺口径")
+    errors.extend(check_validation(doc, rel))
 
     # 变更叙事与内部工单号（AGENTS.md §2.1：事实文档只写当前状态）
     errors.extend(check_no_change_narrative(doc, rel))
@@ -729,7 +894,7 @@ def validate_file(path: Path) -> tuple[list[str], dict[str, list[str]], dict[str
     # laws / cost_rows（harness/research-schema.md §2.1 / §2.2）
     errors.extend(check_laws_and_costs(doc, rel))
 
-    # 已完成/被否证 ⇒ conclusion + experiments；被否证 ⇒ failure_analysis 非空
+    # 已有本地判断须有结论与实验；保留旧否证状态的失败分析义务。
     if st in DONE_STATUS:
         if not _nonempty(doc.get("conclusion")):
             errors.append(f"{rel}: status={st} 但无 conclusion")
@@ -738,6 +903,9 @@ def validate_file(path: Path) -> tuple[list[str], dict[str, list[str]], dict[str
         if st == "被否证" and not _nonempty(doc.get("failure_analysis")):
             errors.append(f"{rel}: status=被否证 但 failure_analysis 为空"
                           f"（必须区分 设计问题 / 结构问题 / innovation 本身失败 并给证据）")
+    if (isinstance(wps, list) and any(isinstance(wp, dict) and wp.get("status") == "被否证"
+                                    for wp in wps) and not _nonempty(doc.get("failure_analysis"))):
+        errors.append(f"{rel}: WP被否证但顶层 failure_analysis 为空")
 
     # experiments 路径存在 + 收集锚点
     for ev in (doc.get("experiments") or []):
@@ -831,6 +999,8 @@ def validate_results_files() -> list[str]:
 
 def main() -> int:
     errors, entries = validate_all()
+    for note in status_migration_notes(entries):
+        print(f"迁移待办：{note}", file=sys.stderr)
     prereg_errors, prereg_stats = validate_prereg()
     for note in unjudged_notes():
         print(f"不判：{note}", file=sys.stderr)
@@ -842,7 +1012,9 @@ def main() -> int:
         for e in errors:
             print("  -", e)
         return 1
-    print(f"OK：{len(entries)} 个 project.yaml 全部符合 harness/research-schema.md。")
+    legacy_count = len(status_migration_notes(entries))
+    print(f"OK：{len(entries)} 个 project.yaml 结构与证据检查通过；"
+          f"顶层旧态待owner迁移 {legacy_count} 项（不代表研究完成或科学结论通过）。")
     # 文档引用（`tools/check_docs.py` 是唯一实现，这里只转调）
     return check_docs.main([])
 

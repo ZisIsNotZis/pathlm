@@ -55,7 +55,7 @@ depth-8 单前向 0.285 s。样本量：text dev 8 / test 16；facts dev 24（16
 
 | 证据 | 文件 | 结果 |
 |---|---|---|
-| 作者源码：`total_ut_steps` 只控循环与 cache 容量，无内部 halting | `modeling_ouro.py:512,543,546,592,608`（sha `c5c68fbb…`，843 行） | 循环体是 `range(self.total_ut_steps)` 无条件跑满；`gate_list` 只参与 logits 加权 |
+| 作者源码：`total_ut_steps` 只控循环与 cache 容量，无内部 halting | [作者源码快照](../../../../../.scratch/2026-11-14-project-completion/program/ouro-modeling-upstream.py)，第 512、543、546、592、608 行 | 循环体是 `range(self.total_ut_steps)` 无条件跑满；`gate_list` 只参与 logits 加权 |
 | CPU 可运行性门（微型随机权重） | `probe_wide_depth.py` → `probe_wide_depth.json` | d=4/8/16 block calls = 16/32/64（=layers×depth）；`hidden_states_list`/`gate_list` 长度 = depth；`exit_at_step=depth-1` 取到的 hidden **逐位等于**末状态；cache 容量 = layers×depth。**all_checks_pass=true** |
 | 样本与旧实验逐字一致 | `verify_sample_parity.py` | 24 段 enwik8 原始字节 sha256 **全匹配**；72 条事实题 prompt/id/answer **零差异**；DEV/TEST 提示交集 0。exit 0 |
 | 成本外推（线性拟合，三点残差 ≤1.45%） | `extrapolate_cost.py` → `cost-extrapolation.json` | depth 4 前向 9.1 s、depth 8 前向 17.9 s；加载开销 ≈4.7 s；**两臂预计整段 ≈31.7 s**（上限 120 s） |

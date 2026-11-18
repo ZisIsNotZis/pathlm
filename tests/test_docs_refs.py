@@ -108,7 +108,7 @@ def test_yaml_key_anchor_resolves_top_level_field():
     lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
     lineno, error = check_docs.resolve_yaml_key("\n".join(lines), "status")
     assert error is None, error
-    assert lines[lineno - 1] == 'status: "被否证"', lines[lineno - 1]
+    assert lines[lineno - 1].strip() in ('status: judged', 'status: "judged"'), lines[lineno - 1]
     problems, _, _ = _check_one(check_docs.Reference("docs/plan.md", 1, rel,
                                                      anchor="status", anchor_kind="key"))
     assert problems == [], problems
@@ -174,7 +174,7 @@ def test_line_reference_to_yaml_json_is_forbidden():
 def test_markdown_heading_anchor_turns_red():
     """标题锚点：存在的标题通过，不存在的标题违规（`#` 与 `::` 同一条规矩）。"""
     good = check_docs.Reference("README.md", 1, "atlas/cost-table.md",
-                                anchor="定律-7--主干被改税就来旁路判断头可以免费",
+                                anchor="定律 7 · 主干质量与旁路成本分账",
                                 anchor_kind="head")
     problems, _, _ = _check_one(good)
     assert problems == [], problems

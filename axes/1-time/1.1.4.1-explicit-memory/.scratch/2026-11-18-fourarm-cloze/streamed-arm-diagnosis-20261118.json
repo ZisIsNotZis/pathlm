@@ -1,0 +1,37 @@
+{
+  "note": "CPU-only reanalysis of existing source-contrast payload; no GPU rerun; not_human_acceptance; not_preregistered",
+  "date_utc": "2026-11-18T10:5xZ",
+  "source_payload": {
+    "path": ".scratch/2026-11-18-fourarm-cloze/source-contrast-20261118.json",
+    "bytes": 4605,
+    "sha256": "a5282508e850bbb44f5b25ef38f244a9b25d40dcd0bbcd92e93219df80c2b160"
+  },
+  "question": "Is the near-zero streamed-arm contrast an empirical zero (memory not read out) or a constructional/mechanistic zero of the probe statistic?",
+  "answer": "MECHANISTIC / CONSTRUCTIONAL. The paired contrast (a-b)-(c-d) is structurally blind to streamed-arm state injection because source change shifts both candidate log-scores by an equal constant, which the differencing cancels exactly. This is NOT evidence that the memory state failed to store or read out the source.",
+  "key_findings": {
+    "streamed_constant_shift": "Switching source (original->donor) shifts the two candidate log_scores by an identical amount in 3/4 cases (|shift_c0-shift_c1| = 0.0000000000 exact); case 3 differs by exactly 0.0625 = one 1/16 quantization step. Therefore (a-b)-(c-d) ~ 0 by cancellation, not by absence of signal.",
+    "per_case_streamed_shift": [
+      {"case": 0, "shift_c0": 0.0681986809, "shift_c1": 0.0681986809, "abs_diff": 0.0, "contrast": 0.0},
+      {"case": 1, "shift_c0": 0.3091483116, "shift_c1": 0.3091483116, "abs_diff": 0.0, "contrast": 0.0},
+      {"case": 2, "shift_c0": 0.0503797531, "shift_c1": 0.0503797531, "abs_diff": 0.0, "contrast": 0.0},
+      {"case": 3, "shift_c0": 0.3864860535, "shift_c1": 0.3239860535, "abs_diff": 0.0625, "contrast": -0.0625}
+    ],
+    "streamed_carries_some_source_info_as_common_shift": "Absolute log-scores DO move with source under streamed (0.05-0.39), i.e. the ingested state is not empty; the movement is simply common across both candidates and thus invisible to the paired contrast. So one cannot say 'zero information' either -- only 'this contrast does not measure it'.",
+    "reset_is_constructional": "reset arm ingests only the last segment; the last segment is byte-identical across original and donor chunks, so original and donor reset states are identical. Verified: max|donor-original| per candidate = 0.000e+00 for all 4 cases. Contrast=0 in reset is a guardrail, not a measurement.",
+    "full_is_the_signal": "full arm places the differing segment directly in the prefix token context, changing candidate-relative log-odds: per-case |shift_c0-shift_c1| = 3.3125, 2.1875, 1.6875, 3.0. This is what the positive control actually measures."
+  },
+  "mechanism_explanation": "In Adapter.score (experiments/20261114-rolling-memory-control/rolling.py), the score used for the contrast is computed with prefix = the query only, and the two candidates differ solely in the final answer token. Under streamed, the ingested source is supplied as a softprompt (rolling summary) over that fixed query prefix; the resulting influence on log-softmax is, to leading order, the same additive logit shift for both candidate answer tokens, because their prefix representation is identical. A same-sign same-magnitude shift cancels in (a-b)-(c-d). Under full, the differing content is inside the prefix tokens themselves, so it changes the prefix representation and hence the candidate-relative log-probability, which the contrast captures.",
+  "implication_for_parent": "The streamed arm's 0/0/0/-0.0625 (mean -0.015625) CANNOT be written as an empirical negative result that 'real_state cannot read out memory'. It only shows this paired-differencing probe is not discriminative for a softprompt/rolling-state arm in this construction.",
+  "minimal_discriminative_change": [
+    "Measure the source-induced shift of ABSOLUTE log-scores for the state arm (not the paired difference), reported alongside a matched no-source baseline to control token-prior epsilon; or",
+    "Construct candidates whose prefix differs as a function of stored source so the state influence becomes candidate-relative (i.e. require the state to affect candidate selection, not a common shift); or",
+    "Place the identifying content in the segment that remains inside the scoring context / not cancel it, and use a within-state A/B where only the state differs."
+  ],
+  "caveats": [
+    "n=4 dev cases, unchanged event only; post-hoc reanalysis of already-produced numbers.",
+    "This diagnoses the probe, not the architecture; it makes no claim that the model stores or fails to store source in absolute terms.",
+    "The 0.0625 in case 3 is one 1/16 quantization step and is consistent with float log-softmax rounding, not a real signal.",
+    "Quantization: most candidate-diffs sit on a 1/16 grid; the two reset-arm diffs (-1.03125, 2.34375) sit on a 1/32 grid. Cosmetic.",
+    "Not human acceptance. Not preregistered."
+  ]
+}

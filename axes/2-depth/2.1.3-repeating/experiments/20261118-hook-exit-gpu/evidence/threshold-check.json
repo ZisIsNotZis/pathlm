@@ -1,0 +1,79 @@
+{
+  "kind": "threshold_overlay_check",
+  "is_gpu_record": false,
+  "quality_claim": false,
+  "not_human_acceptance": true,
+  "model_self_test_note": "模型自测，不是真人验收",
+  "overlay_path": "axes/2-depth/2.1.3-repeating/experiments/20261118-hook-exit-gpu/thresholds-g1.json",
+  "overlay_sha256": "25d51ab52b0c8905e02f17894e2fe6c93a4b23ebc2ffd6458ba57fd6f44a2af1",
+  "source_path": "axes/2-depth/2.1.3-repeating/.scratch/2026-11-18-hook-exit/separability-cpu-20261118.json",
+  "source_sha256": "acc7d0908cf8f21aa53990d5751c10ff423606ab15e0b008a5c37f30853ab58d",
+  "panel": "supported_facts",
+  "n_cases": 16,
+  "guard_min_threshold": 0.001,
+  "guard_band": {
+    "low_exclusive": 0.03258974477648735,
+    "high_inclusive": 0.08035746961832047,
+    "derivation": "选择规则是「从 depth 2 起，某深度 route gate sigmoid >= t 就停」，所以：要 depth2 永不触发，需 t > max(facts depth2 门值)=5.144220995134674e-05；要 depth3 至少有一例、depth4 至少有一例，需 t 落在 facts depth3 门值的 (min, max] = (0.03258974477648735, 0.08035746961832047]；depth4 门值 min=0.418221652507782 远高于该区间上界，故 depth4 兜底自动成立。三者合并即本区间。",
+    "predicates_enforced_at_runtime": [
+      "guard_min_threshold <= t",
+      "low_exclusive < t <= high_inclusive",
+      "t > max(panels.supported_facts.depth2_gate_values)  # depth2 不可达",
+      "t <= min(panels.supported_facts.depth4_gate_values)  # depth4 兜底可达"
+    ]
+  },
+  "facts_depth2_gate_max": 5.144220995134674e-05,
+  "facts_depth4_gate_min": 0.418221652507782,
+  "thresholds": [
+    0.04243218153715134,
+    0.050706684589385986,
+    0.05708449147641659,
+    0.06467919796705246,
+    0.07316648587584496
+  ],
+  "recomputed": {
+    "0.04243218153715134": {
+      "depth_counts": {
+        "depth3": 12,
+        "depth4": 4
+      },
+      "mean_steps": 3.25
+    },
+    "0.050706684589385986": {
+      "depth_counts": {
+        "depth3": 10,
+        "depth4": 6
+      },
+      "mean_steps": 3.375
+    },
+    "0.05708449147641659": {
+      "depth_counts": {
+        "depth3": 8,
+        "depth4": 8
+      },
+      "mean_steps": 3.5
+    },
+    "0.06467919796705246": {
+      "depth_counts": {
+        "depth3": 5,
+        "depth4": 11
+      },
+      "mean_steps": 3.6875
+    },
+    "0.07316648587584496": {
+      "depth_counts": {
+        "depth3": 2,
+        "depth4": 14
+      },
+      "mean_steps": 3.875
+    }
+  },
+  "assertions": {
+    "length_5_and_min_magnitude": true,
+    "guard_band_including_reachability": true,
+    "source_sha256_pinned": true,
+    "expected_counts_recomputed": true
+  },
+  "failures": [],
+  "verdict": "PASS"
+}

@@ -3,7 +3,7 @@ name: 2674-mdiffusion-13m
 ticket: 63-axis6-predict / Phase C · WP 6.3.1-WP1（掩码扩散的最小判决）
 date: "2026-10-14"
 grid: 6.3.1-diffusion
-engine: "复用 6.3.2 的同 harness（`../6.3.2-pad-fill/experiments/2671-padfill-13m/padfill.py`，只读 import + 记录 sha256）；数据 = 仓库既有 data/enwik8_full.npz"
+engine: "复用 6.3.2 的同 harness（`../../../6.3.2-pad-fill/experiments/2671-padfill-13m/padfill.py`，只读 import + 记录 sha256）；数据 = 仓库既有 data/enwik8_full.npz"
 budget: "GPU ≤15 min（硬时间盒）：1 个训练臂 × seed{0,1}（按 S2 落盘的同一个 S）+ K∈{1,4,8,16} 采样评测（无额外训练）"
 ---
 

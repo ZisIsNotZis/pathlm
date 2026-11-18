@@ -21,7 +21,7 @@
 | 局部先验地板 | 只看最近 8 个 token 的最强预测器（3.125%） | `main_leg[*].local_prior` |
 | **毁源对照臂** | 把源片段 `[0, 16)` 换随机符号（判据 ③） | `main_leg[*].corrupt_source`（三臂均 0.73% < chance） |
 | 查询-key 距离分布 | 证明 key 100% 落在窗口外（需求真的存在） | `main_leg[*].query_key_distance.frac_outside_window = 1.0` |
-| `2618` U0（无通道） | 「不搬就真答不出」的历史对照（ticket 35） | `../2618-carry-channel-13m/results.json`（0.0137 ≈ chance） |
+| `2618` U0（无通道） | 「不搬就真答不出」的历史对照（ticket 35） | `../../2618-carry-channel-13m/results.json`（0.0137 ≈ chance） |
 
 ## 方差界
 

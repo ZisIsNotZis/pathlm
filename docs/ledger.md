@@ -31,6 +31,7 @@
 | `docs/research-schema.md` | 迁到 `harness/research-schema.md` | 工级：研究项 `project.yaml` 的字段、取值域与纪律 |
 | `docs/structure.md` | `docs/structure.md`（原地收瘦到约定） | 元级：轴 / 用词 / 粒度 / 目录命名。轴 7 与轴 8 的**逐实验清单**原本在本文件 §16，已随事实源归位到 `axes/7-references/README.md` 与 `axes/8-engineering/README.md`，本文件只留约定与指针 |
 | `docs/triage.md` | 迁到 `atlas/triage.md` | 研究级：研究优先级排序判据、逐格打分与批次草案 |
+| （本次新增） | `atlas/research-map.md` | 研究级：本轮新增的架构能力与证据边界导航；不是从旧文件搬迁，不另持有逐项读数或状态 |
 | （本次新增） | `atlas/README.md` | 研究级：本层索引（跨格汇总有哪几份、各自拥有什么事实） |
 | （本次新增） | `harness/README.md` | 工级：本层索引（有哪几份契约、各自约束什么、机检入口） |
 | （本次新增） | `docs/catalog.md` | 元级（生成物）：一行一个研究项的研究目录，由 `tools/build_catalog.py` 从 `axes/**/project.yaml` 生成 |

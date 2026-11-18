@@ -1,55 +1,49 @@
-# 研究项 SSOT：契约见 harness/research-schema.md，布局见 docs/structure.md §12。
+# 当前科学契约；旧预登记原文见本轮rework-preimages.json，原绑定/读数不改。
 id: "1.2.4"
 axis: "1 时间轴"
 title: "动态合并：越往下层 token 越少"
 dir: "axes/1-time/1.2.4-dynamic-merge"
-
-purpose: "让序列长度随深度递减——把已经处理过的相邻位置合并成更少的 token，使深层的算力与内存随深度下降，在尽量不丢信息的前提下减少深层每层的计算量。"
-innovation: "相对普通 decoder-only transformer（每层都处理相同的 T 个 token、算力逐层恒定），在层间插入 token 合并算子（按相似度或可学习权重把相邻位置两两/多路合并），使第 l 层处理 T_l 个 token 且 T_l 随 l 递减（如前浅后窄的金字塔/沙漏）。改动量级：新增一个小型合并打分/权重算子（相对主干可忽略）；深层 attention 与 FFN 的每 token FLOPs 按 T_l 缩放，总 layer-passes 随深度下降。"
-expected_effect: "（a）深层每 token 等效 FLOPs 随 T_l 下降，总计算量低于等深等宽的 stock；（b）把「合并率 r」放进「质量-代价前沿」（横轴 = 每 token 等效总 FLOPs / layer-passes，纵轴 = 相对全因果的 clean bpc），与同预算的窗口 / 稀疏 / 减宽比较，判断合并是否比「少看」更值。"
-sota_baseline: "ToMe（token merging，Bolya et al. 2022）、CALM（Confidence-based halting，合并已确定位置）、hourglass / hierarchical transformer（层级合并、先粗后细）；本地锚 = stock 全因果注意力基线（A2 → axes/7-references，13M B0 = 1.5074 bpc 快照）。业界条目按 `记忆·未核` 标注。"
-gap: "本仓零经验（MAPPING §2「无旧格」）；业界已有占位（ToMe / CALM / hourglass）。本项增量 = 在 13M 受控规模量化「合并率 r 下的质量-算力前沿」，并回答「合并已处理位置」相对「继续全量但少看远端」在同预算下谁更值。"
-method: "单因素：只改层间的 token 数（合并算子）。臂 = {stock 等宽基线, 金字塔合并（合并率 r∈{2,4,8}，前半全宽后半按 r 缩减）, 沙漏合并（先降后升/对称）}；合并打分可固定（相似度）或可学习，但同预算内只变一个 r。基底恒为 stock decoder-only。"
-validation: "端到端：对照 = stock 全因果等深等宽基线（归一为 100%）+ 同等效 FLOPs 的减宽 / 稀疏臂；客观判据 = 每 token 等效总 FLOPs 与 layer-passes（该跌）+ clean bpc（该跌/该不变）+ 长程召回（该涨/必须不变）；口径 = matched-step / 同 token 预算，禁墙钟。"
-objective_criteria: "该跌：每 token 等效总 FLOPs 与深层每层处理的 token 数（同合并率下）；该涨/该不变：clean bpc 不得越 0.014 噪声带（越界即合并在该尺度有害）；必须不变：因果性（合并只能合并当前 token 之前/已有的位置）、总参数量相等或按同预算对齐。"
-falsification: "若在每 token 等效总 FLOPs 对齐的预算下，合并臂的 clean bpc 相对同预算的减宽 / 稀疏臂不占优（被支配）⇒ 动态合并这一结构在本尺度不成立；若合并率 r 增大时 clean bpc 急剧越界而等效 FLOPs 未同步下降 ⇒ 该合并在本尺度无净收益。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）为主判；长程召回等率类指标走配对 bootstrap / Wilson 95% CI、不跨量纲借用 0.014。"
+purpose: "相对固定Hourglass缩放，内容自适应因果合并是否改善成本与信息保留。"
+innovation: "候选内容自适应封闭块合并与原位置局部分支恢复；尚无本地实现，新增参数由选择/聚合/恢复是否共享决定，不能预设可忽略。层数不变，位置-层总计算可因T_l变化而变。"
+expected_effect: "待检验假设而非已交付效果：相对固定Hourglass缩放，内容自适应因果合并是否改善成本与信息保留；对照固定相同块长度/相同summary数的Hourglass式缩短与不合并局部模型；可证伪差异为相同每原token总MAC下跨边界事实/质量。计算选择O(Td)或实际候选搜索、聚合、summary注意力/FFN及恢复O(Td)；参数是否共享须显式列出，不预设可忽略或层数下降。"
+sota_baseline: "Hourglass（https://arxiv.org/abs/2110.13711，已核摘要的语言模型下采样/上采样）是直接既有起点；ToMe属于待核适用域。CALM（https://arxiv.org/abs/2207.07061）是逐token早退计算分配，不是token合并器，撤回旧条目的合并归类。 详见 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md。"
+gap: "可识别的剩余差异：非训练候选接口：在已封闭的相邻过去块内按相似度决定边界，输出(segment,start,end,summary,map)；当前query不得参与过去块重写。各原位置保留局部分支预测，深层summary只在end<query时可见；恢复接口将map展开到原位置并与局部分支融合，不能用未来summary预测块内部。 若输出依赖尚未封闭块的未来内容，因果协议失败；若同总成本不优于固定合并，只限制该自适应规则，不能否定所有层级架构。 非训练静态核查与协议详见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md。"
+method: "当前已观察/候选协议分界：非训练候选接口：在已封闭的相邻过去块内按相似度决定边界，输出(segment,start,end,summary,map)；当前query不得参与过去块重写。各原位置保留局部分支预测，深层summary只在end<query时可见；恢复接口将map展开到原位置并与局部分支融合，不能用未来summary预测块内部。"
+validation: "当前验证协议：对照固定相同块长度/相同summary数的Hourglass式缩短与不合并局部模型；可证伪差异为相同每原token总MAC下跨边界事实/质量。计算选择O(Td)或实际候选搜索、聚合、summary注意力/FFN及恢复O(Td)；参数是否共享须显式列出，不预设可忽略或层数下降。 现有原始读数保持，不运行模型。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。候选以每原token总MAC和跨边界事实/质量评价因果恢复，不能由summary数量直接推出层数或延迟下降；本地仍未执行。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+objective_criteria: "当前观测要求而非预定结果：对照固定相同块长度/相同summary数的Hourglass式缩短与不合并局部模型；可证伪差异为相同每原token总MAC下跨边界事实/质量。计算选择O(Td)或实际候选搜索、聚合、summary注意力/FFN及恢复O(Td)；参数是否共享须显式列出，不预设可忽略或层数下降。 因果性针对已发出预测，物理释放须单独证据。"
+falsification: "历史预登记规则若与下述相反，已停用，不改原绑定；原文见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。当前否证/不可判边界：若输出依赖尚未封闭块的未来内容，因果协议失败；若同总成本不优于固定合并，只限制该自适应规则，不能否定所有层级架构。"
 failure_analysis: ""
-conclusion: ""
-conclusion_review: "本项无旧格、本仓零经验，尚无本地判决，故 status 未开始。判据与基线按本仓的预登记原则写（须有对照 + 客观判据 + 口径 + 否证条件），并把「同每 token 等效 FLOPs」作为预算对齐项钉死。独立复核未做。"
+conclusion: "本地未登记实验，尚无动态合并的能力或节省结论。Hourglass已研究因果语言建模中的下采样与上采样，不应重新证明“层间减token有可能”；本项可识别差异是内容自适应合并规则、保持每个原始位置输出的因果恢复与实际执行预算。固定邻域池化、学习边界和按内容动态合并不能混作同一单因素。 当前判词与复核范围见 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md；旧完整读数、论证与未测列表保留于同目录preimages.json及各原实验，不作为本轮整项重验收。"
+conclusion_review: "本轮非训练静态科学修订已由独立后置复核接受（.scratch/2026-11-13-deep-audit/time-memory/REVIEW-4.md）。接受范围为当前窄结论、既有证据边界与未执行候选协议，不是新模型复现、真实缓存/低位部署或滚动记忆验收；WP执行进度另记。"
 laws: []
 cost_rows: []
 experiments: []
-argument: "把「合并已处理位置」与「减少可见量」分开：前者减少的是**到深层的 token 数**（每 token 等效 FLOPs 与 layer-passes 随深度下降），后者减少的是**每层每 token 看多少**——两者在同预算下未必等价，故须用「每 token 等效总 FLOPs」对齐后比较质量。这正是 PROPOSED-STRUCTURE §4 点名的缺口（T.4 dynamic merging），在本仓从未立项。"
+argument: "本项要改变的是各层处理的位置数T_l，层数L不变；按原始输入token摊薄所有位置-层注意力、FFN及合并/恢复运算，才可与同预算对手比较。旧PROPOSED是历史提案来源，不是当前未立项证据。当前已有独立待研条目和封闭过去块/原位置恢复候选协议，尚无模型实现或质量结果。 依据 .scratch/2026-11-13-deep-audit/time-memory/rework-2-response.md。"
 gaps:
-  - "本仓零经验：需先做最小判决（13M、T=256、{stock, 金字塔合并 r=2/4/8} 三臂，对齐每 token 等效总 FLOPs；clean bpc + 长程召回）"
-  - "合并打分（固定相似度 vs 可学习权重）未定"
-  - "「必须不变」的长程召回是否随合并率退化未测"
-cost_model: "等效理论量：第 l 层处理 T_l 个 token 且 T_l 随深度递减（合并率 r），该层 attention 与 FFN 的每 token FLOPs 仍为 O(T_l·d)，但**处理 token 数**从 T 降到 T_l ⇒ 每 token 等效总 FLOPs（对全部层求和）随深度下降，layer-passes 相对 stock 下降；合并算子本身每层 O(T_l·d)。考虑 pipelining：prefill 段可按层流水，decode 段合并只能作用于已存的过去位置、每步新增 token 数不变。"
-
+  - "仍需新模型/部署输出的边界：若输出依赖尚未封闭块的未来内容，因果协议失败；若同总成本不优于固定合并，只限制该自适应规则，不能否定所有层级架构。；原始未测逐点列表见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
+  - "已完成的非训练核查/候选接口：非训练候选接口：在已封闭的相邻过去块内按相似度决定边界，输出(segment,start,end,summary,map)；当前query不得参与过去块重写。各原位置保留局部分支预测，深层summary只在end<query时可见；恢复接口将map展开到原位置并与局部分支融合，不能用未来summary预测块内部。，证据见 .scratch/2026-11-13-deep-audit/time-memory/rework-response.md；不安排运行。"
+cost_model: "第l层实际处理T_l个位置，dense attention约O(T_l²d)、FFN约O(T_ld²)；按原始T摊薄总MAC。层数仍为L，减少的是位置-层执行量，不能把attention与FFN都写成每token O(T_ld)。合并/恢复代价及因果预测所有原位置必须计入；当前没有部署实现。 详见 .scratch/2026-11-13-deep-audit/time-memory/REPORT.md。"
 role_map:
   owner: "axis1-lead（轴 1 时间轴 lead）"
   writer: "axis1-w1.2.4（1.2.4 worker，单一写入者）"
   reviewer: "axis1-reviewer（fresh 上下文，不得为本项 writer）"
   integrator: "tree-integrator（研究树 integrator）"
-
 milestone:
-  output: "一份「动态合并 vs 同预算减宽/稀疏」的判决包：{stock, 金字塔合并 r∈{2,4,8}, 沙漏合并} 在每 token 等效总 FLOPs 对齐下的 clean bpc + 长程召回 + layer-passes，对照 stock 全因果，含 n≥2。"
-  acceptance: "各臂每 token 等效总 FLOPs 对齐；结论明确合并在质量-代价前沿上是否相对同预算减宽/稀疏占优，或明确被支配；口径按 matched-step 报，禁墙钟。"
-
+  output: "当前能力问题：相对固定Hourglass缩放，内容自适应因果合并是否改善成本与信息保留"
+  acceptance: "历史预登记已停用且原绑定不改（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json）；当前验收：对照固定相同块长度/相同summary数的Hourglass式缩短与不合并局部模型；可证伪差异为相同每原token总MAC下跨边界事实/质量。计算选择O(Td)或实际候选搜索、聚合、summary注意力/FFN及恢复O(Td)；参数是否共享须显式列出，不预设可忽略或层数下降。 若输出依赖尚未封闭块的未来内容，因果协议失败；若同总成本不优于固定合并，只限制该自适应规则，不能否定所有层级架构。"
 work_packages:
   - id: "WP1"
-    what: "动态合并最小判决（对齐每 token 等效 FLOPs）"
-    goal: "判定「越往下层 token 越少」是否比同预算的减宽/稀疏更值"
-    means: "13M、T=256、{stock, 金字塔合并 r=2/4/8} 三臂，对齐每 token 等效总 FLOPs，报 clean bpc + 长程召回 + layer-passes"
-    acceptance: "各臂等效 FLOPs 对齐；合并臂相对同预算减宽/稀疏占优或被支配，二选一明确"
+    what: "历史执行单元《动态合并最小判决（对齐每 token 等效 FLOPs）》；当前核查范围：相对固定Hourglass缩放，内容自适应因果合并是否改善成本与信息保留"
+    goal: "当前目标：相对固定Hourglass缩放，内容自适应因果合并是否改善成本与信息保留；不预设机制输赢。"
+    means: "当前允许的非训练协议：非训练候选接口：在已封闭的相邻过去块内按相似度决定边界，输出(segment,start,end,summary,map)；当前query不得参与过去块重写。各原位置保留局部分支预测，深层summary只在end<query时可见；恢复接口将map展开到原位置并与局部分支融合，不能用未来summary预测块内部。"
+    acceptance: "历史验收文字已停用（.scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json，不改原绑定）；当前验收：对照固定相同块长度/相同summary数的Hourglass式缩短与不合并局部模型；可证伪差异为相同每原token总MAC下跨边界事实/质量。计算选择O(Td)或实际候选搜索、聚合、summary注意力/FFN及恢复O(Td)；参数是否共享须显式列出，不预设可忽略或层数下降。 若输出依赖尚未封闭块的未来内容，因果协议失败；若同总成本不优于固定合并，只限制该自适应规则，不能否定所有层级架构。"
     evidence: "axes/1-time/1.2.4-dynamic-merge/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）"
+    review: "历史复核记录不适用于本轮；当前返工待新的后置fresh复核。原记录见 .scratch/2026-11-13-deep-audit/time-memory/rework-preimages.json。"
     status: "未开始"
-
 roadmap:
-  - "WP1：动态合并最小判决（对齐每 token 等效 FLOPs）"
-  - "复核通过后写 conclusion，更新 status"
-
-status: "未开始"
+  - "已做非训练核查：非训练候选接口：在已封闭的相邻过去块内按相似度决定边界，输出(segment,start,end,summary,map)；当前query不得参与过去块重写。各原位置保留局部分支预测，深层summary只在end<query时可见；恢复接口将map展开到原位置并与局部分支融合，不能用未来summary预测块内部。"
+  - "当前判读与输出：对照固定相同块长度/相同summary数的Hourglass式缩短与不合并局部模型；可证伪差异为相同每原token总MAC下跨边界事实/质量。计算选择O(Td)或实际候选搜索、聚合、summary注意力/FFN及恢复O(Td)；参数是否共享须显式列出，不预设可忽略或层数下降。"
+  - "需要新输出的后续边界：若输出依赖尚未封闭块的未来内容，因果协议失败；若同总成本不优于固定合并，只限制该自适应规则，不能否定所有层级架构。；不在资源暂停期间执行。"
+status: "todo"
 started: "2026-10-13T10:29:52+08:00"
 ended: ""

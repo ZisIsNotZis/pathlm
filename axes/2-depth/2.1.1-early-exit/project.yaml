@@ -6,88 +6,27 @@ dir: "axes/2-depth/2.1.1-early-exit"
 
 purpose: "普通 decoder-only transformer 对每个 token 都跑满 L 层，而 token 难度并不一样（常见续写几乎确定、困难 token 才需要满深度）；本项要把「要不要多算」按 token 决定，在**降低算力**（每 token layer-passes）的同时保住**序列级**质量——即让同一模型「Pro 当 Flash 用」。"
 innovation: "相对普通 decoder-only transformer 的「每 token 固定跑满 L 层、只监督最终深度」，给每个 token 一个退出决策：逐层读出（或专用置信头）达标即在第 k 层停，k 以外的层不再对该 token 计算；浅层退出位置在深层 KV 里用该 token 退出时的冻结表征经本层投影填充（fill / proj-fill）。改动量级：读出头/门相对主干近零额外参数量（本仓实验形态与同尺寸 stock 参数同为 6.96M），推理期每 token 的 layer-passes 由常量 L 变成变量 d_i；训练期需深度维监督。"
-expected_effect: "（a）推理期每 token 的 layer-passes 由 L 降到平均 d_i < L，长序列解码算力随平均深度线性下降；（b）在同一模型内把「按需算力」做成能力——质量-代价前沿应相对「固定全深度」与「同预算固定深度」上移；（c）代价是浅层出口的表示能力与异构深度下 KV 语义会带来质量损失，需把它放到以 stock 全深度为 100% 的前沿上量化。"
+expected_effect: "待检验预期（不作已获效果）：（a）推理期每 token 的 layer-passes 由 L 降到平均 d_i < L，长序列解码算力随平均深度线性下降；（b）在同一模型内把「按需算力」做成能力——质量-代价前沿应相对「固定全深度」与「同预算固定深度」上移；（c）代价是浅层出口的表示能力与异构深度下 KV 语义会带来质量损失，需把它放到以 stock 全深度为 100% 的前沿上量化。"
+
 sota_baseline: "自适应算力一族：ACT（Graves 2016）、Universal Transformer（Dehghani 2018）、CALM（Schuster 2022，逐 token 置信早退）、LayerSkip（Elhoushi 2024，早退训练 + 自投机）、Mixture-of-Depths（Raposo 2024，逐 token 路由 + 容量约束）——「逐 token 变深度」机制本身不是本仓发明。本地对手 = R7 参照线 `axes/7-references/experiments/R7-existing-early-exit/2623-standard-early-exit-13m`（本仓按 CALM/LayerSkip/MoD 实现、13M 实测）；基线 = 同尺寸 stock 全深度（归一为 100%；13M 13M dense 参照 1.5254–1.5287 bpc，100M 同引擎 dense 1.9175）。"
-gap: "本仓的增量只能落在 (a) 更干净的**算力-质量代价账**（现有证据多用单 token 代理与墙钟，真正的 layer-passes/token 与序列级质量从未同框）、(b) **异构深度下 KV 的语义**（fill / proj-fill vs no-fill 的质量代价从未测）、(c) 与**更浅 dense / MoD** 这种真正省算力的对手正面对比。本项不是重造轮子：机制对齐 CALM/LayerSkip/MoD，要在它们的可比口径下说清「我们的税」值不值。"
+gap: "fill/no-fill已在2631比较；proj-fill未取得，浅模型与策略感知训练对照尚缺。已有前沿并非独立浅模型训练结果。 当前可引用解释见conclusion及本轮REPORT；旧动机不作为当前已证事实。"
+
 method: "单因素：固定基底（同尺寸 stock depth-ar / dense），只改**退出策略与深度监督配方**。臂 = {stock 全深度, 固定前缀退 k 层, 逐 token 门控退出（读出 top-1 概率阈值扫描 / 专用 conf 头）, 异构深度 KV 语义（fill / proj-fill / no-fill）, 深度监督配方（等权 / additive λ 剂量 / 同份额控制）}。基底恒为 stock decoder-only。"
-validation: "端到端：对照 = 同尺寸 stock 全深度（归一为 100%）+ R7 标准早退实现（CALM / LayerSkip / MoD，13M 实测）；客观判据 = **序列级** perplexity / 自回归一致率（对齐全深度，该不跌，须越 0.014 噪声带才算可排序）+ 每 token 平均 layer-passes 与跳过层数占比（该跌）+ 相对同预算最优固定深度的序列级质量（该涨）；口径 = layer-passes/token 等等效理论量，**墙钟不进判据**；必须不变 = 因果性；当策略宣称保质量（如自投机）时，发出的贪心流须与全深度逐 token 相同。 序列级口径（61-F1 裁决确认）= teacher-forcing 在线决策下的整段 bpc（保留 depth_curve 作自洽锚点）。 判据带（C1 裁决）：以逐窗口配对 SE（≤0.008）为本格主判、跨格 0.014 bpc 带（限配对 Δ、≥5 窗口）为参考；一致率类指标走配对 bootstrap，不跨量纲借用 0.014。"
-objective_criteria: "该跌：每 token 平均 layer-passes 与跳过层数占比（相对全深度）；该不跌/可排序：序列级 perplexity 与自回归一致率（相对全深度，须越 0.014 噪声带）；该涨：相对同预算最优固定深度的序列级质量（前沿上移）；必须不变：因果性单测、退出策略声明保质量时的发出流逐 token 一致。"
-falsification: "若在真正的算力口径（layer-passes/token）下没有任何一条逐 token 门控策略能同时做到「算力显著低于 L」与「序列级质量不越噪声带」；或退出预测头/读出概率与实际「退对了没有」不校准（ECE 高）使门控不可用；或异构深度 KV 的 fill 近似质量代价吃掉全部算力收益 ⇒ 判逐 token 早退这一手段/形态在本尺度不成立。 用哪个带（C1 裁决）：以本格配对带（逐窗口 SE ≤0.008）为主判、跨格 0.014 bpc 带为参考；一致率类走配对 bootstrap，不借用 0.014。"
-failure_analysis: "本项主假设（逐 token 按需深度能在省算力的同时保住序列级质量、并把质量-代价前沿抬到「同算力固定截断」之上）在 13M / enwik8 / 1 epoch 快照这一格被本地证据否证（`experiments/2631-pertoken-exit-seqlevel`，8.16 万预测位置、配对设计）。失败归因按四类分开：①**结构问题（主因）**：该 checkpoint 的深度曲线在第 3 层后极平（depth 3 = 1.8863、depth 8 = 1.8582，只差 0.028 bpc），「按需少跑几层」能撬动的质量空间 ≈ 0，而逐位置门控要求每个位置独立付浅层读出的税（第 1 层退出的位置 bpc 0.53 → 0.79）。同位置配对显示损伤 100% 来自早退位置自己的读出（分桶分解与总 Δ 的算术闭合（恒等式，仅用于确认归因口径）），**跑到满深度的位置没有被毒害**（d8 桶 +0.0033（逐窗口 SE 0.0012；两半样本 +0.0020/+0.0045））⇒ 不是异构深度上下文/填充的问题（no-fill 反而更差 0.024–0.051；结构零假设 prescribed-4 fill vs no-fill Δ = 0.000000）。②**设计问题（次因、可修）**：训练配方（`exit_mode=uniform` 逐位置**随机**退出 + 等权深度监督）与推理门控不一致，读出头不是为「被门控选中的位置」优化的 ⇒ 记入 WP6（策略感知训练），不据此判机制本身死。③**非 innovation 本身失败**：容量约束路由（MoD 式：整批每层放行固定比例 token，保住 dense 批处理）本实验未测，见 gaps；逐 token 变深度机制本身在业界有已验证形态（CALM / LayerSkip / MoD）。④**非实现/口径/统计假象**：承载体与批量逐层、并行 forward 三方逐位一致（单测）；`prescribed-k` 逐步复现历史 `depth_curve[k]`（Δbpc 7e-06…4.6e-05，浮点噪声内重合）；深度置换对照更差（+0.095 / +0.080）排除「选位错」；逐窗口配对 SE ≤ 0.008，省 ≥25% 档超出量 0.84–18.5 倍噪声带（其中 τ=0.3/0.6 为 8.3–18.5×）。"
-conclusion: "在 13M / enwik8 / 1 epoch 快照 / 逐位置随机退出配方这一格上：逐 token 门控退出的**质量-代价前沿被同算力固定截断支配**——省 ≥25% 算力的档位比同算力「固定退前 k 层」差 **0.0117–0.2593 bpc（0.84–18.5 倍噪声带）**（τ=0.95 属省 20% 档、超出 0.0035 = 0.25 倍；τ=0.9 时 5.967 层 Δ=+0.0120，**连 prescribed-4 的 4.000 层 Δ=+0.0046 都不如**：少用两层反而更好），省 6–12% 的档位（τ=0.99 / 0.999）与固定前缀打平（超出 ≈ 0）⇒ 门控**从未显著**超过同算力固定截断，也从未在「省得多」的地方保住质量（唯一未被支配的档是 τ=0.999 与 `τ=0.999-min4`：省 4.5–6.5%、Δ 与全深度不可分）。字面上预登记验收（至少一条策略省算力且 Δ ≤ 0.014）在 τ ≥ 0.99 成立，但那正是几乎全深度、省的是零头的地方 ⇒ 实质判决 = 否证（对照 falsification ②）。顺带测到两条新事实：(a) **异构深度上下文的代价 ≤ 0.005 bpc**（同位置配对；该 checkpoint 训练时见过随机退出，故对混合深度鲁棒；no-fill 反而更差 0.024–0.051）——直接回答旧格留下的一个未测子问题；(b) 退出读出的 top-1 概率对**正确性**校准良好（ECE_true ≤ 0.030、深度 ≥ 3 时最大 0.0051），对「退得安不安全」（是否与全深度 argmax 一致）严重失准（ECE_tf 0.20–0.37 且方向为低估）⇒ 拿 tf@k 反推「可以放心退」站不住（C-P02 被量化）。交付物：逐 token 退出进生产解码器（`DepthARDecoder.step_auto`）+ `pathlm/exit_policy.py`（策略 / 序列级口径 / 校准表 / 算力账）+ 19 条单测 + 本实验的完整序列级证据包。 验收并列读法（C2 裁决）：milestone 预登记文字（至少一条策略省算力且 Δ ≤ 0.014）**字面成立**（τ≥0.99 省 6–12%、Δ ≤ 0.0002）；其实质（不被同算力固定截断支配）**否证**（省 ≥25% 档超出 0.0117–0.2593 bpc）。 判据带（C1 裁决）：以本格配对带（逐窗口 SE ≤0.008）为主判、跨格 0.014 bpc 带为参考；一致率类走配对 bootstrap，不借用 0.014。"
-conclusion_review: "**独立复核 round 1（revision `233e978`；fresh 独立上下文 subagent，非本项 writer；报告 `.scratch/61-axis2-depth/REVIEW-1.md`）判词**：四个范围块（逐 token 退出实现 / 19 条单测 / 2631 实验协议与数字 / 10 份 `role_map` 与 SSOT 字段）判「成立」；`status = 被否证` 判「双向诚实、无谎报 PASS/FAIL、归因分类合规」；前沿折线插值经其独立验算为凸曲线、弦在图上 ⇒ **对门控保守**，且主结论另有一条**不依赖插值**的直接对撞（τ=0.9 用 5.967 层比 prescribed-4 的 4.000 层还差 0.0074 bpc）。**它提了 1 条 blocking**：正文两处把「异构深度上下文的代价 ≤ 0.003 bpc」写紧了（同位置配对实测 +0.003296，同一文件另一处自己写的是 +0.0033）；同族副例「ECE_true ≤ 0.005（深度≥3）」而 depth 3 实测 0.0051。**13 条 non-blocking**：Δ/超出量区间与限定词不符、分桶『逐位闭合』实为算术恒等式却被当佐证、`dominated_by_fixed` 忽略横轴（可被更贵的固定臂判成支配）、历史 `tf_acceptance` 是**另一样本**（seed 3 vs 2）、『逐位重合』实为 Δbpc ≤ 4.6e-05、『从未超过』应为『从未显著超过』、校准表漏 depth 5 行、生成一致率区间漏 0.711、解码器填充无视 `proj_fill` 与 `fill_kv=False`（本实验未触发）、REVIEW 路径悬空引用、臂数 11 实为 14、`run_log.txt` 追加模式会混两次流水、`generate_with_exit` 的 `depths` 语义标注偏差。**处置（round-2 独立复核判 BLOCK；属 blocking 的 B1–B4 均为文本级账实不符，本收口轮已逐条修，见 `.scratch/61-axis2-depth/REVIEW-2.md`）**：blocking 数字按实测改写并补**逐窗口 SE（0.0012）与两半样本（+0.0020/+0.0045）**；`_layer_kv` 改为经 `kv_adapters`（proj_fill 非恒等时不再静默错语义）+ 新增 `_missing_mask` 让 no-fill 语义在解码器里成立；`dominated_by_fixed` 加横轴条件；`run_log.txt` 改覆盖模式、臂数改 14、删重复字段；正文措辞按建议收紧。**残余缺口（如实登记）**：round 1 只有只读工具、**未运行任何命令**（pytest / 变异测试 / 重跑 / summary --check 全未跑），故「单测能失败」与「数字可复现」由本轮 writer **自测**补齐（6 处变异全部被抓红；实验重跑数字一致；`summary.py --check` OK）——**自测不是独立验收**；round 2（有 shell 的 fresh 复核）已返回（`.scratch/61-axis2-depth/REVIEW-2.md`）：**科学结论与运行证据 PASS**（19/834 测试、4 处变异全红、重跑 `results.json` 逐位复现、`summary --check` OK 均由该轮独立复现），**处置落盘自洽性 BLOCK**（B1–B4，文本级，本收口轮已修）。"
+validation: "分别比较阈值门控与固定截断的质量—有效层数曲线、独立浅模型及真实生成风险；校准标签分真值正确与全深度一致，不用率类指标套bpc带。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。 bpc差异用其自身误差口径，一致率/校准等率类另给相应不确定性，不能套0.014 bpc经验带。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。bpc—有效层数、逐token一致率与校准分别取各自量纲；独立浅模型及生成风险是待补对照，不写成已跑过。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+
+objective_criteria: "分别比较阈值门控与固定截断的质量—有效层数曲线、独立浅模型及真实生成风险；校准标签分真值正确与全深度一致，不用率类指标套bpc带。 差异是否被当前精度识别、以及是否满足任务容差是两个判断；等效/非劣须有相应预先定义的界与不确定性支持。"
+
+falsification: "针对本项具体协议：分别比较阈值门控与固定截断的质量—有效层数曲线、独立浅模型及真实生成风险；校准标签分真值正确与全深度一致，不用率类指标套bpc带。 若有可识别的质量恶化、实际成本未降或必要实现前提失败，只否定对应实现达成其约定目标；若未越旧经验带，只记当前精度未识别差异，不能推出等效、零贡献、维度无价值或全机制失败。无处理臂则不作性能判决。"
+
+failure_analysis: "2631的按退出深度分桶账本定位质量损失发生在哪些预测位置，不识别造成该损失的是本位置读出还是已改变的上下文。d8桶差+0.0033（SE 0.0012）不是零，不越旧经验带也不能称“未被毒害”。no-fill迁移臂比原填充更差0.024–0.051，固定四层fill/no-fill零差，只支持该输入及干预的局部观察；不能排除阈值路径中的异构上下文/填充贡献。训练随机退出与部署门控不同可作待检验解释，不是已识别主因。深度置换更差说明该置换对照较差，也不完全排除选位策略问题。现有观测不支持所测门控比固定前沿代理有稳定优势，不能普遍否证早退、证明质量空间为零或给损伤来源100%归因。"
+
+conclusion: "支持窄结论：在既有13M、随机逐位置退出训练的单checkpoint上，2631的阈值门控没有显示稳定优于固定截断的质量—有效层数位置。原表frontier_comparison中阈值0.9为5.966797有效层、相对全深度+0.011954 bpc；固定前沿差为0.000293，差额0.011661。bpc为每字符比特数，越低越好。这是固定前沿代理比较，不是同预算新训浅模型比较，也不是生成任务验收。校准、混合深度填充与发出流一致率是不同主张，均限该旧checkpoint和采样口径；不能据此否证LayerSkip式训练后自投机纠错。原数字保留在2631/results.json，未重新运行。 审计证据见 .scratch/2026-11-13-deep-audit/depth-routing/REPORT.md；本轮静态深审已获REVIEW-6独立接受，不代表新模型复现或机制普遍终判。"
+
+conclusion_review: "本项静态深审已由 .scratch/2026-11-13-deep-audit/depth-routing/REVIEW-6.md 独立接受，复用前轮已接受的窄范围；没有新模型复现或对未测边界的验收。顶层状态只表达是否已有明确本地判读，WP进度仍保留。"
+
 laws: [1, 6, 7, 8, 9, 10, 11]
-cost_rows:
-  - law: 6
-    change: "dense 0.2 剂量整形（用浅层目标塑形主干）"
-    touches_trunk: true
-    metric: "retry 门控收益 Δbpc（corrupt 输入、τ=0.98；正 = 门控失效）"
-    delta: "+0.0146"
-    delta_direction: arm_minus_comparator
-    comparator: "不整形（probe 头）臂的 −0.0098"
-    scale: "13M / m1 引擎 / 24000 步 / dense 剂量 0.2（EX2）"
-    boundary: "整形换来 exit 轴（depth 6 +0.199）却把 retry 关死 ⇒ 「两全」是同一梯度的两面，只能按 profile 选"
-    source: ".scratch/18-exit-probe/evidence/SUMMARY.md"
-  - law: 6
-    change: "probe 式深度头（主干 stop-grad，不整形）"
-    touches_trunk: false
-    metric: "半栈（depth 6）clean bpc 代价（相对全深度；正 = 更差）"
-    delta: "+0.93"
-    delta_direction: arm_minus_comparator
-    comparator: "同 checkpoint 全深度 12 层"
-    scale: "13M / m1 引擎 / 24000 步 / EX1 协议"
-    boundary: "保 retry 就浅层贵：不塑形主干的必然代价，exit 点存在但质量差（0.5 flop 处）"
-    source: ".scratch/18-exit-probe/evidence/SUMMARY.md"
-  - law: 7
-    change: "强加 readout/workspace 边界（读出结构切分）"
-    touches_trunk: true
-    metric: "clean bpc 税（相对同引擎 B0；正 = 更差）"
-    delta: "+0.6863"
-    delta_direction: arm_minus_comparator
-    comparator: "B0（13M，无切分）"
-    scale: "13M / 24000 步（归因臂 B，2.1475）"
-    boundary: "切分不但不收税、反向恶化：恢复比例 −50.4%（负 = 恶化），同引擎口径 +0.6662"
-    source: ".scratch/25-tax-attribution/evidence/SUMMARY.md"
-  - law: 8
-    change: "深度自适应 AR 形态（逐层 carry 门 + 全深度监督 + proj-fill 填充）"
-    touches_trunk: true
-    metric: "形态税 Δbpc（相对同引擎 dense；正 = 更差）"
-    delta: "+0.44"
-    delta_direction: arm_minus_comparator
-    comparator: "100M 同引擎 dense（24b 等权臂）"
-    scale: "100M / 98.3M token = 1.09 epoch / 24b 等权臂"
-    boundary: "税随规模上升：13M matched +0.31 → 100M +0.44（斜率为正）；与回环族方向相反，不许拿一族的斜率当通用规律"
-    source: "axes/2-depth/2.1.1-early-exit/experiments/2524-depth-ar-100m/README.md"
-  - law: 9
-    change: "用 tf@4 代理口径当部署接受率（深度草稿）"
-    touches_trunk: false
-    metric: "代理口径高估的百分点（代理 0.969 vs 实测 0.942；越低越好）"
-    delta: "2.7"
-    delta_direction: arm_minus_comparator
-    comparator: "实测接受率 0.942（同一 checkpoint 真解码）"
-    scale: "13M depth-ar checkpoint / 4 段文本 / 批 1 / 纯推理（2621）"
-    boundary: "第 1 个草稿位置 0.970 与代理 0.969 几乎相同，偏差全来自草稿链第 2–4 位 ⇒ 代理只量到链子第一环，不能当整链接受率"
-    source: "axes/2-depth/2.1.1-early-exit/experiments/2621-depth-draft-e2e/analysis.md"
-  - law: 10
-    change: "本格 checkpoint 的深度曲线（3 层 1.8863 vs 8 层 1.8582）"
-    touches_trunk: false
-    metric: "3 层与 8 层的 clean bpc 差距（越小 = 按需少跑几层的可撬动空间越小）"
-    delta: "0.028"
-    delta_direction: arm_minus_comparator
-    comparator: "全深度 8 层（1.8582）"
-    scale: "13M / enwik8 / 1 epoch 快照 / 逐位置随机退出配方（2631）"
-    boundary: "变化空间近似为 0：逐 token 门控必然被同算力固定截断支配 ⇒ 只能记「本设计下无信号」，不得读成「逐 token 早退机制无效」"
-    source: "axes/2-depth/2.1.1-early-exit/experiments/2631-pertoken-exit-seqlevel/analysis.md"
-  - law: 11
-    change: "深度草稿（第 4 层出草稿、第 8 层验证）"
-    touches_trunk: false
-    metric: "每 token 等效算力超出百分比（相对普通全栈 8.0 层×位置；正 = 更费算力）"
-    delta: "5.6"
-    delta_direction: arm_minus_comparator
-    comparator: "普通全栈贪心（8.0 层×位置、88.2 tok/s）"
-    scale: "13M depth-ar / 4 段文本 / 批 1（2621）"
-    boundary: "墙钟快 1.86× 而算力反而多 5.6% ⇒ 这是启动开销的收益，不得当 FLOPs 收益报，也不得用墙钟比当算力比"
-    source: "axes/2-depth/2.1.1-early-exit/experiments/2621-depth-draft-e2e/analysis.md"
+cost_rows: [{"law": 6, "change": "dense 0.2 剂量整形（用浅层目标塑形主干）", "touches_trunk": true, "metric": "retry 门控收益 Δbpc（corrupt 输入、τ=0.98；正 = 门控失效）", "delta": "+0.0146", "delta_direction": "arm_minus_comparator", "comparator": "不整形（probe 头）臂的 −0.0098", "scale": "13M / m1 引擎 / 24000 步 / dense 剂量 0.2（EX2）", "boundary": "仅m1/EX2的dense剂量0.2配置与列示retry评测；未独立识别浅层与retry效应是否由同一梯度造成，不推出只能按profile二选一。 当前解释仅由本项conclusion/argument持有。", "source": ".scratch/18-exit-probe/evidence/SUMMARY.md"}, {"law": 6, "change": "probe 式深度头（主干 stop-grad，不整形）", "touches_trunk": false, "metric": "半栈（depth 6）clean bpc 代价（相对全深度；正 = 更差）", "delta": "+0.93", "delta_direction": "arm_minus_comparator", "comparator": "同 checkpoint 全深度 12 层", "scale": "13M / m1 引擎 / 24000 步 / EX1 协议", "boundary": "仅m1/EX1指定checkpoint半栈读出；无主干整形必要性或必然代价的辨识证据。 当前解释仅由本项conclusion/argument持有。", "source": ".scratch/18-exit-probe/evidence/SUMMARY.md"}, {"law": 7, "change": "强加 readout/workspace 边界（读出结构切分）", "touches_trunk": true, "metric": "clean bpc 税（相对同引擎 B0；正 = 更差）", "delta": "+0.6863", "delta_direction": "arm_minus_comparator", "comparator": "B0（13M，无切分）", "scale": "13M / 24000 步（归因臂 B，2.1475）", "boundary": "仅指定读出/workspace结构切分归因臂B；恢复比例是该比较的派生描述，不能推广全部空间分离设计。 当前解释仅由本项conclusion/argument持有。", "source": ".scratch/25-tax-attribution/evidence/SUMMARY.md"}, {"law": 8, "change": "深度自适应 AR 形态（逐层 carry 门 + 全深度监督 + proj-fill 填充）", "touches_trunk": true, "metric": "形态税 Δbpc（相对同引擎 dense；正 = 更差）", "delta": "+0.44", "delta_direction": "arm_minus_comparator", "comparator": "100M 同引擎 dense（24b 等权臂）", "scale": "100M / 98.3M token = 1.09 epoch / 24b 等权臂", "boundary": "仅13M与100M列示配方点；规模、预算和形态共同限定，两个点不建立通用规模律。 当前解释仅由本项conclusion/argument持有。", "source": "axes/2-depth/2.1.1-early-exit/experiments/2524-depth-ar-100m/README.md"}, {"law": 9, "change": "用 tf@4 代理口径当部署接受率（深度草稿）", "touches_trunk": false, "metric": "代理口径高估的百分点（代理 0.969 vs 实测 0.942；越低越好）", "delta": "2.7", "delta_direction": "arm_minus_comparator", "comparator": "实测接受率 0.942（同一 checkpoint 真解码）", "scale": "13M depth-ar checkpoint / 4 段文本 / 批 1 / 纯推理（2621）", "boundary": "仅2621四段文本、批1、指定深度草稿协议；逐位置接受率分布不证明其他草稿链的代理偏差。 当前解释仅由本项conclusion/argument持有。", "source": "axes/2-depth/2.1.1-early-exit/experiments/2621-depth-draft-e2e/analysis.md"}, {"law": 10, "change": "本格 checkpoint 的深度曲线（3 层 1.8863 vs 8 层 1.8582）", "touches_trunk": false, "metric": "3层与8层clean bpc间距（质量差描述，非门控策略收益量）", "delta": "0.028", "delta_direction": "arm_minus_comparator", "comparator": "全深度 8 层（1.8582）", "scale": "13M / enwik8 / 1 epoch 快照 / 逐位置随机退出配方（2631）", "boundary": "仅2631该checkpoint的3层/8层平均质量间距；不等于逐位置门控可获收益，更不证明策略必被支配。 当前解释仅由本项conclusion/argument持有。", "source": "axes/2-depth/2.1.1-early-exit/experiments/2631-pertoken-exit-seqlevel/analysis.md"}, {"law": 11, "change": "深度草稿（第 4 层出草稿、第 8 层验证）", "touches_trunk": false, "metric": "每 token 等效算力超出百分比（相对普通全栈 8.0 层×位置；正 = 更费算力）", "delta": "5.6", "delta_direction": "arm_minus_comparator", "comparator": "普通全栈贪心（8.0 层×位置、88.2 tok/s）", "scale": "13M depth-ar / 4 段文本 / 批 1（2621）", "boundary": "仅2621指定旧设备与协议的等效计算账；墙钟比不等于FLOPs比，启动开销/缓存/调度各自贡献未独立识别。 当前解释仅由本项conclusion/argument持有。", "source": "axes/2-depth/2.1.1-early-exit/experiments/2621-depth-draft-e2e/analysis.md"}]
+
 experiments:
   - "axes/2-depth/2.1.1-early-exit/experiments/2631-pertoken-exit-seqlevel"
   - "axes/2-depth/2.1.1-early-exit/experiments/2523-depth-ar-first"
@@ -100,7 +39,8 @@ experiments:
   - ".scratch/24-depth-ar-100m/evidence @7725891"
   - ".scratch/25-tax-attribution/evidence @2e86924"
   - "axes/7-references/experiments/R7-existing-early-exit/2623-standard-early-exit-13m/analysis.md @d77c6b4"
-argument: "命题按复核意见改成序列级（teacher-forcing、逐位置**在线**退出决策下的整段 bpc），并在 WP1（2631）实测。逻辑链：①**承载体先行**——逐 token 退出进生产解码器（`step_auto`），与批量逐层 `exit_policy.score_stream`、并行 `forward(exit_depths=D)` 三方逐位一致（单测），可判据的记录不会被『引擎做不到』污染；②**口径自洽**——`prescribed-k`（全体位置退到 k 层）逐步复现历史 `depth_curve[k]`（2..8 在浮点噪声内重合，Δbpc 7e-06…4.6e-05，非 bitwise），所以本口径是既有判据的严格扩展（加入了异构深度填充代价），不是另起一套量；③**主判据**——同算力比较用固定前缀折线（prescribed-2..7 + 全深度）：门控省 ≥25% 算力时超出固定前缀 0.0117–0.2593 bpc（0.84–18.5 倍噪声带；τ=0.95 属省 20% 档、超出 0.0035），省 ≤12% 时打平 ⇒ 无净增量；④**归因**——同位置配对（每桶与全深度基线在**同一批位置**的 CE）显示损伤全部来自早退位置自己的读出（加权 +0.12046 ≈ 总 Δ +0.120461），跑到满深度的位置只差 +0.0033；深度置换对照更差（+0.095/+0.080）排除选位错；no-fill 更差（+0.051/+0.024）排除填充伪影；结构零假设（prescribed-4 在 fill/no-fill 下 Δ=0.000000）证明开关只影响混合深度；⑤**校准**——top-1 概率对正确性校准良好（ECE_true ≤ 0.030）但对「是否与全深度一致」失准（ECE_tf 0.20–0.37），故 tf@k 不能当『可以放心退』的依据。"
+argument: "2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 因此当前可引用的是这些具体观察及其协议边界，不是其相反命题已经被证明。性能对照只识别实际干预差异，容量、优化、读出位置等未独立控制的原因仍不可分；是否值得取决于本项目标和实际资源，未省FLOPs本身不否定存储/有效深度收益。具体来源见本轮REPORT及原实验结果。"
+
 gaps:
   - "策略感知训练未做（WP6，可能反转本结论）：训练期退出监督与推理门控一致（confidence-target / policy-conditioned）而非均匀随机退出；13M 双臂 × 同 token 预算 × n≥2，需 GPU 训练"
   - "缺真正的省算力对手（WP5 / C-P12）：同 token 预算训练的更浅 dense（L=4 / L=6）未训——本实验只证明「门控不如同算力截断」，未回答「截断 vs 直接训小模型」"
@@ -116,68 +56,13 @@ role_map:
   reviewer: "fresh 复核者（独立上下文 subagent，**不得**为本项 writer；复核排在 writer 停止之后）"
   integrator: "研究树 integrator（M3 集成；本轴合并与跨轴一致性核对由轴 2 lead 代行）"
 
-milestone:
-  output: "一份「逐 token 早退」的序列级质量-算力判决包：多条退出策略（读出 top-1 阈值扫描 / 专用 conf 头，均在能跑本线 checkpoint 的 depth-ar 解码器里）在**自回归序列级** perplexity/一致率 vs 全深度，配每 token 平均 layer-passes 与跳过层数占比；对照 stock 全深度与 R7 标准实现（CALM / LayerSkip / MoD）；含 n≥2 与异构深度 KV 语义对照（fill / proj-fill / no-fill）。"
-  acceptance: "至少一条逐 token 门控策略同时满足「每 token layer-passes 显著低于 L」与「序列级 perplexity/一致率不越本格噪声带（0.014）」；否则如实记否证并给失败归因；结论表述为「该尺度/该配方下逐 token 早退值不值」，不外推。 实质验收（C2 裁决）：不被同算力最强基线支配（相对同算力固定截断前沿超出量 ≤ 0）。"
+milestone: {"output": "当前交付：本项既有机制、观测边界与未解差异的可复核判读。2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。", "acceptance": "当前/后续验收：2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 每个质量、实际成本和归因主张分别有来源；未检出差异不当等价，缺处理臂不补结论。历史预登记，现已停用，不作当前验收：原字段见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.milestone。"}
 
-work_packages:
-  - id: "WP1"
-    what: "退出决策头：把逐 token 退出判断实装进 depth-ar 生产解码器并校准"
-    goal: "让本线主判据实验有承载：当前 `DepthARDecoder.step(inp, forced_depth)` 只支持固定退出深度，逐 token 门控只在旧引擎 `pathlm/decode.py` 与参照实验 `2623/exit_policies.py` 里"
-    means: "在 depth-ar 解码器里实现退出判断；对照两套头定义（专用 conf 头每层复用 vs per-depth 读出 top-1）；做「预测退出 vs 实际该退」的校准（ECE）；跑多阈值 AR 序列级扫描"
-    acceptance: "可在 AR 生成中按逐 token 阈值退出；每策略齐备 layer-passes/token + 跳过占比 + 序列级 perplexity/一致率三列；ECE 曲线落盘"
-    evidence: "axes/2-depth/2.1.1-early-exit/experiments/2631-pertoken-exit-seqlevel/"
-    review: "已派 fresh 复核（harness/SCHEMA.md §14/§14b，独立上下文）；判词与处置见 .scratch/61-axis2-depth/REVIEW-*.md"
-    status: "已完成"
-  - id: "WP2"
-    what: "异构深度回看：量深层 token 回看浅层冻结表征的 KV 语义代价"
-    goal: "回答「前面 token 早退后，后面深 token 往前 attend 看到什么、要不要补出来」到底掉多少序列级质量"
-    means: "同 checkpoint 三语义臂（fill / proj-fill / no-fill）对照，报序列级 perplexity 与浅/深层 token 的损伤分布"
-    acceptance: "三语义的序列级质量差可分（越噪声带）；结论写明本仓选哪种语义、另两种的代价"
-    evidence: "axes/2-depth/2.1.1-early-exit/experiments/"
-    review: "跑完另派 fresh 复核"
-    status: "未开始"
-  - id: "WP3"
-    what: "深度监督配方：把主目标份额从本仓舊配方拨回业界「主干照常训 + 轻量早退项」"
-    goal: "让本仓形态税对得上业界的可比价签（旧配方把最终深度 CE 归一摊薄到 1/(L+1)，C-P08）"
-    means: "additive λ 剂量 + 同份额控制臂（部分已在 R7 2623 做过，接回本项并扩 n）；补 `23d-H1-12k` 的 tf@4/6 对照"
-    acceptance: "同引擎税 + 出口资产（tf@k）在公平配方下有数字；「出口资产是否必须由深度监督造出」有对照（C-P13）"
-    evidence: "axes/2-depth/2.1.1-early-exit/experiments/2518-exit-retry-law"
-    review: "跑完另派 fresh 复核"
-    status: "未开始"
-  - id: "WP4"
-    what: "精化门：判定「任意深度可读」的出口资产是否必须付 carry 门堆栈税"
-    goal: "分离「门 / 填充 / 退出堆栈」的税与出口资产的可替代性"
-    means: "gate-off 臂 + 补 `23d-H1-12k` 的 tf@4/6；对照门在等权与 additive 两配方下的 bpc 与 tf@k"
-    acceptance: "含门 / 不含门两臂齐；结论写明门买到的出口资产能否由配方替代"
-    evidence: "axes/2-depth/2.1.1-early-exit/experiments/2523c-three-ablations"
-    review: "跑完另派 fresh 复核"
-    status: "未开始"
+work_packages: [{"id": "WP1", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[0].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[0].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[0].acceptance。", "evidence": "axes/2-depth/2.1.1-early-exit/experiments/2631-pertoken-exit-seqlevel/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[0].review。当前使用本项conclusion与本轮审计来源。", "status": "已完成"}, {"id": "WP2", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[1].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[1].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[1].acceptance。", "evidence": "axes/2-depth/2.1.1-early-exit/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[1].review。当前使用本项conclusion与本轮审计来源。", "status": "未开始"}, {"id": "WP3", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[2].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[2].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[2].acceptance。", "evidence": "axes/2-depth/2.1.1-early-exit/experiments/2518-exit-retry-law", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[2].review。当前使用本项conclusion与本轮审计来源。", "status": "未开始"}, {"id": "WP4", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[3].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[3].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[3].acceptance。", "evidence": "axes/2-depth/2.1.1-early-exit/experiments/2523c-three-ablations", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[3].review。当前使用本项conclusion与本轮审计来源。", "status": "未开始"}, {"id": "WP5", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[4].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[4].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[4].acceptance。", "evidence": "axes/2-depth/2.1.1-early-exit/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[4].review。当前使用本项conclusion与本轮审计来源。", "status": "未开始"}, {"id": "WP6", "what": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[5].what。当前使用本项conclusion与本轮审计来源。", "goal": "当前工作问题：2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。", "means": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[5].means。当前使用本项conclusion与本轮审计来源。", "acceptance": "当前/后续验收：对本工作包所指具体配方分别核质量、成本和因果边界；2631是固定checkpoint的前沿、校准和填充比较，不含独立浅模型训练或完整生成质量验收。 历史预登记，现已停用，不作当前验收；原条件见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[5].acceptance。", "evidence": "axes/2-depth/2.1.1-early-exit/experiments/", "review": "历史预登记/过程记录，现已停用，不作当前验收；原文见.scratch/2026-11-13-deep-audit/depth-routing/whole-source-before.json中2.1.1.work_packages[5].review。当前使用本项conclusion与本轮审计来源。", "status": "未开始"}]
 
-  - id: "WP5"
-    what: "补齐真正的省算力对手：同 token 预算训练的更浅 dense（L=4 / L=6）"
-    goal: "回答 C-P12——要省一半算力，是「8 层固定退 4 层」还是「直接训 4 层」；本项质量-代价前沿的横轴锚点"
-    means: "13M、同 token 预算、stock dense L∈{4,6} 两臂（沿用现有全深度与固定退 k 锚点），序列级 bpc + layer-passes"
-    acceptance: "两臂落盘且与全深度/固定退 4 在同尺度可比；结论写明「固定截断 vs 更小模型」哪个前沿更高"
-    evidence: "axes/2-depth/2.1.1-early-exit/experiments/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）"
-    status: "未开始"
-  - id: "WP6"
-    what: "策略感知训练：把训练期的退出监督改成与推理门控一致"
-    goal: "检验「门控的税」是否来自「读出头不是为门控选中的位置优化」这一设计问题（若成立，本项结论可能反转）"
-    means: "13M、`exit_mode=policy-aware`（confidence-target / policy-conditioned 退出）单臂 + 均匀退出对照臂，同 token 预算 n≥2；评测复用 2631 的 run.py 口径"
-    acceptance: "门控相对同算力固定前缀的超出量在策略感知训练下是否 → 0 或变负，二选一明确"
-    evidence: "axes/2-depth/2.1.1-early-exit/experiments/"
-    review: "跑完另派 fresh 复核"
-    status: "未开始"
+roadmap: ["已有2631门控/固定前沿代理、校准和fill干预；当前按conclusion保留各自范围，不作普遍支配或位置损失来源定因。", "独立浅模型、proj-fill及策略感知训练尚未取得；未来若立项先明确待识别差异，当前不安排模型。"]
 
-roadmap:
-  - "WP1：退出决策头实装 + 校准 + 多阈值 AR 序列级扫描（已完成；结论：门控被同算力固定截断支配）"
-  - "WP2：异构深度 KV 语义（fill / proj-fill / no-fill）代价（fill vs no-fill 已随 WP1 测：fill 更好 0.024–0.051；proj-fill 待补）"
-  - "WP5：补省算力对手（同 token 预算 L=4 / L=6 dense）——前沿的横轴锚点"
-  - "WP6：策略感知训练（训练/推理一致的退出监督）——检验本结论是否可反转"
-  - "WP3：深度监督配方对齐业界 + 补对照；WP4：精化门的税与出口资产可替代性"
-  - "复核通过后写 conclusion，更新 status"
-status: "被否证"
+status: "judged"
+
 started: "2026-10-13T10:37:02+08:00"
 ended: ""

@@ -1,0 +1,55 @@
+{
+  "_why": "覆盖 config.json:g1_thresholds=[0.5,0.75,0.9,0.95,0.99]。旧网格下界 0.5 高于 DEV 两面板全部 gate 值（supported_facts max 0.4666 / text max 0.2393），门从未触发，pilot 策略退化为永远跑满 4 步。不改 config.json：其 sha256 6cc33b1ae8cabae0530813263942b306538e6f70a20103830fe1d7d5c26dd3d6 已绑进 gate-frozen-20261118-binding.json 与 gate-policy-dev-20261118-binding.json 两条既有证据，改它会破既有绑定。",
+  "source": "axes/2-depth/2.1.3-repeating/.scratch/2026-11-18-hook-exit/separability-cpu-20261118.json",
+  "source_sha256": "acc7d0908cf8f21aa53990d5751c10ff423606ab15e0b008a5c37f30853ab58d",
+  "source_sha256_note": "full sha256；run_gpu.py 运行时现算该文件 sha 并与本字段对账，不符即失败",
+  "panel": "supported_facts",
+  "split": "dev",
+  "n_cases": 16,
+  "guard_min_threshold": 0.001,
+  "guard_band": {
+    "low_exclusive": 0.03258974477648735,
+    "high_inclusive": 0.08035746961832047,
+    "derivation": "选择规则是「从 depth 2 起，某深度 route gate sigmoid >= t 就停」，所以：要 depth2 永不触发，需 t > max(facts depth2 门值)=5.144220995134674e-05；要 depth3 至少有一例、depth4 至少有一例，需 t 落在 facts depth3 门值的 (min, max] = (0.03258974477648735, 0.08035746961832047]；depth4 门值 min=0.418221652507782 远高于该区间上界，故 depth4 兜底自动成立。三者合并即本区间。",
+    "predicates_enforced_at_runtime": [
+      "guard_min_threshold <= t",
+      "low_exclusive < t <= high_inclusive",
+      "t > max(panels.supported_facts.depth2_gate_values)  # depth2 不可达",
+      "t <= min(panels.supported_facts.depth4_gate_values)  # depth4 兜底可达"
+    ]
+  },
+  "thresholds": [
+    0.04243218153715134,
+    0.050706684589385986,
+    0.05708449147641659,
+    0.06467919796705246,
+    0.07316648587584496
+  ],
+  "grid_derivation": {
+    "rule": "每个 t 取 supported_facts 排序后 depth3 门值中相邻两项的中点，使该 t 把 16 例恰好划成 k 例停在 depth3、16-k 例落 depth4，且对该 k 的余量最大（不因浮点舍入翻档）。",
+    "table": [
+      {"k_depth3": 12, "lo": 0.04084571450948715, "hi_inclusive": 0.04401864856481552, "midpoint": 0.04243218153715134},
+      {"k_depth3": 10, "lo": 0.05033063143491745, "hi_inclusive": 0.05108273774385452, "midpoint": 0.050706684589385986},
+      {"k_depth3": 8, "lo": 0.05582314357161522, "hi_inclusive": 0.05834583938121796, "midpoint": 0.05708449147641659},
+      {"k_depth3": 5, "lo": 0.06278920918703079, "hi_inclusive": 0.06656918674707413, "midpoint": 0.06467919796705246},
+      {"k_depth3": 2, "lo": 0.07263670116662979, "hi_inclusive": 0.07369627058506012, "midpoint": 0.07316648587584496}
+    ],
+    "previous_error": "初稿把阈值写成「实测门值四舍五入到 6 位」（0.044019 / 0.058346 等），其中 0.044019 > 实测 0.04401864856481552、0.058346 > 实测 0.05834583938121796，在 gate>=t 规则下方向翻转，实际给出 11/5 与 7/9 而非声称的 12/4 与 8/8。已全部改为中点。"
+  },
+  "expected_depth_counts": {
+    "0.04243218153715134": {"depth2": 0, "depth3": 12, "depth4": 4, "mean_steps": 3.25},
+    "0.050706684589385986": {"depth2": 0, "depth3": 10, "depth4": 6, "mean_steps": 3.375},
+    "0.05708449147641659": {"depth2": 0, "depth3": 8, "depth4": 8, "mean_steps": 3.5},
+    "0.06467919796705246": {"depth2": 0, "depth3": 5, "depth4": 11, "mean_steps": 3.6875},
+    "0.07316648587584496": {"depth2": 0, "depth3": 2, "depth4": 14, "mean_steps": 3.875}
+  },
+  "expected_depth_counts_note": "由 separability-cpu-20261118.json 的 supported_facts 逐例门值按 gate>=t 规则重算并逐条断言过；run_gpu.py 必须在运行时重算比对，不一致即失败。",
+  "min_depth": 2,
+  "max_depth": 4,
+  "panel_coverage": {
+    "supported_facts": "18 个有意义分裂阈值（t>=1e-3）跨 0.0367695-0.0803575，平均轮数 3.0625->3.9375；本网格取其中 5 个代表点，覆盖 3.25->3.875，含 3.5 平衡点。",
+    "text": "预登记预期退化：text 的 depth2 门值 5.83e-5-6.21e-5 与 depth3 门值 5.14e-5-5.48e-5 穿插且在噪声底，全部低于 guard_min_threshold=1e-3，故新网格下 text 全落 depth4。不是失败，见 PROTOCOL-gpu.md 4.4。"
+  },
+  "frozen": true,
+  "note": "事后不得增删阈值、不得调 guard_min_threshold / guard_band。选择规则：DEV NLL 最优，平局取更大 t。"
+}

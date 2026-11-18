@@ -154,9 +154,10 @@ def test_hand_edited_direction_column_is_caught(tmp_path, monkeypatch):
     import build_cost_table
 
     hand = tmp_path / "cost-table.md"
-    shutil.copyfile(build_cost_table.OUT, hand)
-    text = hand.read_text(encoding="utf-8")
-    assert "正 = 更差" in text, "生成物里必须有「Δ 方向」列"
-    hand.write_text(text.replace("正 = 更差", "正 = 改善", 1), encoding="utf-8")
+    rows, errors = build_cost_table.collect()
+    assert not errors, errors
+    text = build_cost_table.render(rows, build_cost_table.law_titles())
+    assert "Δ = 实验 − 对照" in text, "生成物里必须有纯算式「Δ 方向」列"
+    hand.write_text(text.replace("Δ = 实验 − 对照", "Δ = 对照 − 实验", 1), encoding="utf-8")
     monkeypatch.setattr(build_cost_table, "OUT", hand)
     assert build_cost_table.main(["--check"]) == 1

@@ -1,0 +1,57 @@
+{
+  "script": "health_mdlm.py --smoke",
+  "gate": "D3 CPU 冒烟",
+  "verdict": "PASS",
+  "cpu_only": true,
+  "gpu_used": false,
+  "quality_claim": false,
+  "claim": "CPU 结构证据：采样循环走完、mask 数单调下降、输出在词表内、同 seed 可复现。",
+  "does_not_prove": [
+    "任何生成质量",
+    "GPU 后端或墙钟性能",
+    "真权重下的数值行为（tiny 模式下）"
+  ],
+  "runs": [
+    {
+      "num_steps": 2,
+      "batch": 2,
+      "length": 64,
+      "seed": 0,
+      "mask_counts_per_step": [
+        128,
+        72,
+        0,
+        0
+      ],
+      "mask_counts_monotone_nonincreasing": true,
+      "final_mask_count": 0,
+      "no_mask_token_in_output": true,
+      "outputs_in_vocab_range": true,
+      "same_seed_repeat_bitwise_equal": true,
+      "seconds": 0.272,
+      "verdict": "PASS"
+    },
+    {
+      "num_steps": 4,
+      "batch": 2,
+      "length": 64,
+      "seed": 0,
+      "mask_counts_per_step": [
+        128,
+        97,
+        64,
+        32,
+        0,
+        0
+      ],
+      "mask_counts_monotone_nonincreasing": true,
+      "final_mask_count": 0,
+      "no_mask_token_in_output": true,
+      "outputs_in_vocab_range": true,
+      "same_seed_repeat_bitwise_equal": true,
+      "seconds": 0.471,
+      "verdict": "PASS"
+    }
+  ],
+  "mode": "real-weights"
+}

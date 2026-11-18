@@ -6,38 +6,38 @@ dir: "axes/6-predict/6.3.2-pad-fill"
 
 purpose: "一段文本里若已知布局、只有少数位置待生成（补全 / 填空场景），逐 token 自回归仍要按左到右顺序生成，顺序前向次数等于待生成数。本项要判定：训练成「一次前向把所有待填位置填出来」的填空式模型，能否把顺序前向次数压到 1，以及它相对全因果 AR 的质量代价形状。"
 innovation: "相对普通 decoder-only transformer 的逐位置因果 AR 目标，训练时按比例 r 随机把位置替换为 PAD、被 PAD 位置的损失照算，且**被填位置之间在同层互相可见**（填空视图、非因果）；推理时给含 PAD 的序列一次前向把所有 PAD 位置填出。改动量级：只改 attention 可见性与损失位置集，不新增参数（与 6.3.1 的 K=1 特例共享同一目标）。"
-expected_effect: "（a）tokens-per-forward = 一次填出的 PAD 数，整段顺序前向次数 ≈ 1；（b）质量代价 = 被填位置无法条件于彼此（同层并行、无左到右条件），须以全因果 AR 为 100% 量化；（c）代价 = 需要预知 PAD 布局（长度 / 掩码），且单步无迭代修正（错一次不能回头），故必须在同 token 预算下与 AR 及 6.3.1 的 K>1 去噪同框。"
-sota_baseline: "填空 / 非自回归生成族：Mask-Predict 与非自回归翻译、FIM（fill-in-the-middle）、BERT 式 masked LM，以及掩码扩散在 K=1 时的特例（外部条目来源标 `记忆·未核`，只作设计方向、不作判据；情报入口 `archive/wiki-legacy/axes/H-horizon/PRIOR_ART.md` §H2）。本地锚 = 同尺寸 stock 全因果 AR（归一为 100%）。"
-gap: "本仓零经验（MAPPING §2 无旧格）。增量 = 在同尺寸 stock 主干、同 token 预算下，把「一次填空（K=1）」与全因果 AR、以及 6.3.1 的「K 步去噪」放在同一质量-代价前沿上，量化**一次并行填充**的质量代价随 PAD 比例的形状；不是重造 masking 目标本身。"
+expected_effect: "已知非M真值时，一次前向并行补全M；mask隐表征可经双向注意力互见，缺少的是同轮离散输出的逐次条件化。顺序轮数与计算量分报；不同信息集的条件CE不是纯机制质量税。"
+sota_baseline: "已核原文：Medusa（https://arxiv.org/html/2401.10774v3）属草稿加验证而非一次填空；MDLM（https://arxiv.org/html/2406.07524v1）提供迭代掩码生成与似然界的对齐对象。本地2671是已知其余真值的条件补全。旧Mask-Predict/FIM/BERT名单本轮未逐篇核，不能将FIM直接视作并行填空实现。"
+gap: "已有2671短训练条件填空点；余下问题是同信息集/同任务下的质量与代价、随机mask及连续后缀布局、训练刻度和迭代修正；不是本仓零经验。"
 method: "单因素：固定主干 / 数据 / token 预算，只改「PAD 比例与可见性」。臂 = {stock 因果 AR, 一次性 pad 填空（PAD 比例 r∈{10%,25%,50%}，双向可见）, 因果填空（PAD 只可见左侧，作「可见性」对照）}。基底恒为 stock decoder-only。"
-validation: "端到端：对照 = 同尺寸 stock 全因果 AR（归一为 100%）+ 因果填空臂（可见性对照）；客观判据 = 序列级 bpc（质量，该不跌 / 该跌）+ tokens-per-forward（一次填出的位置数，该涨）+ 每 token 等效 FLOPs（代价轴，如实报）+ 每 token 顺序前向次数（该跌）；口径 = matched-step / 同 token 预算，禁墙钟；必须不变 = 未填位置的因果性（不得让被填位置看到未来真值）、评测口径与 AR 同框。"
-objective_criteria: "该涨：tokens-per-forward（一次前向填出的位置数）；该跌：每 token 顺序前向次数；该不跌：序列级 bpc（相对全因果 AR，须越 0.014 噪声带才算可排序）；必须报：每 token 等效 FLOPs（随 r 变化）；必须不变：未填位置的因果性、评测口径与 AR 同框。 用哪个带（C1 裁决）：bpc 口径用 0.014 bpc 带（限配对 Δ、≥5 窗口）；tokens-per-forward 等率类指标走配对 bootstrap / Wilson 95% CI、**不跨量纲借用** 0.014。"
-falsification: "若在 matched-step、同 token 预算下，一次性 pad 填空的序列级 bpc 相对全因果 AR 越噪声带恶化且随 PAD 比例 r 单调恶化、因果填空臂又救不回 ⇒ 判「一次填充」（K=1 并行填充）在本尺度 / 本任务上不成立。 用哪个带（C1 裁决）：0.014 bpc 带（限配对 Δ、≥5 窗口）。"
-failure_analysis: "结论含「手段不成立」成分 ⇒ 归因：**设计/结构为主，不是 baseline 错**。设计 = 「一次前向并行填出全部 PAD」这一出口把被填位置之间的条件依赖整体删除（被填位置互相不可见），在本任务上代价 +1.07…+2.37 bpc（相对 AR 在同一批位置上）；结构 = 双向可见虽有独立正增益（bidir 优于 causal 0.1635 bpc），但**不足以补回删掉的条件依赖**（两种仍远越带）。**保留的正面结论**：可见性的方向性对（双向优于纯因果），且「不受未来泄漏」的仪器可失败、成立。未查清项 = 为什么 r=0.25 的代价小于 r=0.10 与 r=0.50（非单调），登记为下一步最小实验，不作为归因依据。"
-conclusion: "本地判决（WP1 = `experiments/2671-padfill-13m`，S = 1500 的**快照口径**、只读臂间增量与排序；同 harness、同 token 预算、唯一变量 = 注意力可见性 + 损失位置集；n≥2 = 模型种子 {0,1}）：(a) **一次性填充的质量代价巨大且可分**——在同一批待填位置 `M_r` 上（bpc 越低越好，Δ = 填空 − 全因果 AR 在同一 `M_r` 上的 teacher-forced bpc），`fill_bidir_r10` **+2.1453** [+2.0400, +2.2500]、`fill_bidir_r25` **+1.0726** [+1.0034, +1.1455]、`fill_bidir_r50` **+2.3735** [+2.2821, +2.4720]、`fill_causal_r25` **+1.2362** [+1.1822, +1.2903] ——block 聚类配对 bootstrap 95% CI **全部不含 0 且全部远越 0.014 bpc 参考带**；参照 = AR 全位置 teacher-forced bpc 2.2704（快照刻度；收敛档 ≈1.4836 见 6.2 的 `2610-frozen-trunk-jumphead-13m`——不同步数档，仅作方向参照）。(b) **r 形状不单调**：Δ 随 r ∈ {10%,25%,50%} 走成 +2.1453 → +1.0726 → +2.3735，**r=0.25 的代价最小** ⇒ 预登记否证条件里「随 PAD 比例单调恶化」这一子条件**未满足**（原因未查清，已入 gaps），故该否证条件整体**未触发**，判词按各臂分判而非一刀切。(c) **可见性有独立增益**：`fill_causal_r25` − `fill_bidir_r25` = **+0.1635** [+0.1096, +0.2140]（CI 不含 0）⇒ 同层互相可见（填空视图）确实换来质量，但**两种都远差于 AR**。(d) **硬门通过**：把 `M` 位置真 token 扰动后该位置 logits 逐位不变（`max|Δ| = 0.0`），且 gate probe 两条均变红（仪器可失败）⇒ 「不受未来泄漏」这条不变量成立。(e) 代价面（如实报、不作判据）：tokens-per-forward = |M| ≈ r·T、每 block 顺序前向次数 = 1（AR 为 T−1）、每生成 token 等效 FLOPs ≈ L/r（AR = L）。(f) 未测：PAD 布局的随机 vs 后段连续、与 6.3.1 的 K≥2 连续过渡、更大规模；`L5` 的**确定性未取得独立验证**（本 revision 未拿到 GPU 锁重跑，`results.json::L5` 的两项为 None，如实登记为「未通过 / 未验证」，不得读成通过）。"
-conclusion_review: "自评：本项从「零读数」推到「有判决」——一次性填充在本快照刻度上质量代价 +1.07…+2.37 bpc（CI 不含 0、远越 0.014 带，AR 同位置参照 2.2704），可见性有独立正增益但不足以补回，`不受未来泄漏` 硬门通过；**r 形状不单调**，故预登记否证条件未整体触发、按臂分判。判词只在本设定内成立（S=1500 快照 / char enwik8 / 12.8M 结构 / 双 seed），不外推。**当前（最后一轮）独立复核判词**：`.scratch/63-axis6-predict/REVIEW-C2-FINAL.md`（本轴派发的 fresh 复核、未参与写作、只读、带 shell；判 **VERDICT: PASS**，blocker 0 · normal 1【本指针命名缺陷，即本处修复】· info 2；其独立复算见该报告）。**残余缺口（如实登记）**：`L5` 确定性未获独立验证（未取得 GPU 锁重跑，两项为 None）；r 非单调原因未查；PAD 布局只测随机位置；与 6.3.1 的 K≥2 过渡、更大规模未测——见 `gaps`。"
+validation: "评估条件补全：输入含非M真值（允许右侧），M真值必须遮住。AR同位置对照只见左侧真值，故CE仅为不同条件信息下的描述比较。扰动M真值不影响输出只检验目标隐藏；causal臂另测右侧扰动不影响左侧，不能给bidir臂授予AR因果保证。 验证导航：对照的机制与已核范围见本项sota_baseline，客观判据及未测限制见本项objective_criteria。同M位置的条件CE和AR teacher-forced CE分列其可见真值，目标隐藏与causal臂因果门分开；N/前向及LT/N仅作相应成本代理。 当前评测口径以本项已审conclusion、对应原config与实际可见信息集为准；sota_baseline中的历史锚值不替换具体run的对照，未测协议不记作已测结果。"
+objective_criteria: "分别报告同M位置的条件CE、AR teacher-forced CE及信息集、N/前向和层位置代理LT/N；隐藏目标真值门与causal臂因果门分别报。现存CI仅量化旧条件差，不能代替同任务生成质量的验收。"
+falsification: "历史预登记，现已停用，不作当前验收；原文见 .scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。不同信息集CE与r单调性不作为生成机制否证；当前仅判给定条件任务的可读性及目标隐藏，未建立自由生成失败。"
+failure_analysis: "未识别结构性失败原因。双向mask位置的隐表征彼此可见；欠缺的是输出token之间的显式逐次条件化，不是所有条件依赖被删除。旧质量差也同时混入信息集、目标与短训练刻度，不能由此判整个一次生成机制不成立；r非单调进一步否定必然单调恶化的旧论证。"
+conclusion: "1500步双seed、随机mask条件补全下，bidir r=.10/.25/.50的CE减AR同M teacher-forced CE为+2.1453/+1.0726/+2.3735，causal r=.25为+1.2362；原CI均不含0。causal减bidir=.1635，r非单调。注意AR见全部左侧真值，bidir见全部非M真值（含右侧），因此差值不代表同信息集下的自由生成质量代价或纯机制优劣。M真值扰动max差0只支持被隐藏目标未泄漏；causal臂右侧扰动门只支持该臂因果性，bidir不满足AR可见性且本任务允许如此。L5两个确定性字段仍为None、未验证。原数值保留；同轮mask表征互见，不能说所有条件依赖被删除。当前审计及返工见 .scratch/2026-11-13-deep-audit/prediction/rework-response.md。"
+conclusion_review: "当前非训练科学审计已由fresh reviewer独立接受，见 .scratch/2026-11-13-deep-audit/prediction/REVIEW-4.md；接受范围仅为已明确收窄的本地判读、接口核查与静态审计。已有2671随机mask条件补全与可见性对照的本地CE判读及目标隐藏门；不验收自由生成。 不代表新模型结果、候选协议执行或整个机制最终成功/失败；旧复核历史在接受时快照中保留。"
 laws: [11]
 cost_rows:
   - law: 11
     change: "一次性批量 pad 填空（双向可见、只算被填位置，r=0.25）"
     touches_trunk: true
-    metric: "teacher-forced bpc Δ（填空 − 全因果 AR；正 = 更差）"
+    metric: "不同条件信息的条件CE减AR同位置teacher-forced CE（正=数值更高；非自由生成质量税）"
     delta: "+1.0726"
     delta_direction: arm_minus_comparator
     comparator: "全因果 AR（同一批待填位置，2.2704）"
     scale: "13M / S=1500 快照 / 模型种子 {0,1}（2671）"
-    boundary: "r 形状不单调（r=0.10 +2.1453、r=0.25 +1.0726、r=0.50 +2.3735）；同层互相可见另有 +0.1635 的独立增益，但两种视图都远差于 AR"
+    boundary: "r 形状不单调（r=0.10 +2.1453、r=0.25 +1.0726、r=0.50 +2.3735）；causal减bidir条件CE为+0.1635；二者与AR信息集不同，不能据差值判同任务生成质量优劣"
     source: "axes/6-predict/6.3.2-pad-fill/experiments/2671-padfill-13m/analysis.md"
 experiments:
   - "axes/6-predict/6.3.2-pad-fill/experiments/2671-padfill-13m"
-argument: "填空式生成把「条件依赖」全部删掉：被填位置互相不可见，质量只能靠上下文与位置先验补；因此它的质量代价必然随 PAD 比例 r 上升，而代价面（每 token 等效 FLOPs = L/r）随 r 下降。这条「质量-代价」权衡曲线正是本项要测的东西，而不是只报一次填充的 bpc。与 6.3.1 的关系是 K=1 的特例边界：K 从 1 增加即从一次填空变成迭代去噪。"
+argument: "一次前向条件填空可并行生成N个位置，但full注意力仍交换mask表征；并行输出不能使用同轮尚未生成的离散token作逐次条件。质量随mask率如何变化是经验问题，非必然单调。AR见全部左侧真值而双向填空见非M真值，两者信息集不包含，须分开表述。 当前审计与取代关系见 .scratch/2026-11-13-deep-audit/prediction/REPORT.md；本轮未运行模型，待后置独立复核。"
 gaps:
   - "r 形状不单调（r=0.25 代价最小）的原因未查清：下一步最小实验 = 用同一 harness 扫更密 r 网格（0.05–0.75）并同时报训练 mask 密度与评测位置密度的分解，成本 ≈3 min/点 GPU"
   - "`L5` 确定性未获独立验证（未取得 GPU 锁重跑，`results.json::L5` 两项为 None）；补做成本 = 一次同 seed 重跑 ≈3 min GPU"
   - "本项在 **S = 1500 快照口径**可判，与仓库既有 6000 步档不可比；收敛刻度下代价是否缩小未测"
   - "PAD 布局的两种情形（随机位置 vs 后段连续）未分开"
   - "与 6.3.1（K≥2 去噪）的连续过渡未在同一实验里扫"
-cost_model: "等效理论量：一次前向处理全段 T 个位置（layer-passes = L × T），一次填出 N = r·T 个 PAD 位置 ⇒ tokens-per-forward = N、每生成 token 等效 FLOPs = L × T / N = L / r（以 AR 每 token 的 L 为单位）；每 token 顺序前向次数由 1 降到 1/N。考虑 pipelining：被填位置在全段一次前向内互相并行，整段顺序依赖只剩 1 段。"
+cost_model: "一次处理T位置、输出N个mask位置，层位置代理LT/N≈L/r；这不是含注意力、词表投影、缓存的完整FLOPs。顺序前向为1、N/前向，不直接等同延迟。"
 
 role_map:
   owner: "axis6-lead（轴 6 预测轴 lead）"
@@ -46,23 +46,23 @@ role_map:
   integrator: "tree-integrator（研究树 integrator；本轴合并与跨轴一致性核对由 axis6-lead 代行）"
 
 milestone:
-  output: "一份「一次性 pad 填充」判决包：{stock 因果 AR, pad 填空 r∈{10%,25%,50%}, 因果填空} 在 12.8M（实测 12,813,312）matched-step / 同 token 预算下的序列级 bpc + tokens-per-forward + 每 token 等效 FLOPs，对照全因果 AR，含 n≥2。"
-  acceptance: "各臂预算对齐、未填位置因果性单测通过；序列级 bpc 相对全因果 AR 的差可分（越 0.014 噪声带：bpc 口径专用、限配对 Δ、≥5 窗口；率类走配对 bootstrap / Wilson 95% CI、不跨量纲借用——C1 裁决）或明确「不越带」；结论停在「该 r / 该尺度值不值」，不外推。"
+  output: "候选协议（未执行、不构成训练授权）：一次条件填空；bidir允许非M右侧真值，mask表征互见但无同轮离散输出逐次条件；层位置LT/N不是完整FLOPs。 原里程碑保存在.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json，旧验收已停用。"
+  acceptance: "候选协议（未执行、不构成训练授权）：bidir只验隐藏M目标真值，causal另验右侧因果门；AR不同信息集CE仅描述，不验收同任务序列生成质量，也不假定r单调。 原里程碑保存在.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json，旧验收已停用。"
 
 work_packages:
   - id: "WP1"
-    what: "一次填空的最小判决（r 扫描 + 可见性对照）"
-    goal: "量化一次并行填充的质量代价随 PAD 比例的形状，并确认它相对全因果 AR 的位置"
-    means: "12.8M（实测 12,813,312）、matched-step、同 token 预算，{AR, pad 填空 r=10%/25%/50%, 因果填空}，报 bpc + tokens-per-forward + 每 token 等效 FLOPs，n≥2"
-    acceptance: "各臂预算对齐、未填位置因果性单测通过；序列级 bpc 相对全因果 AR 的差可分（越 0.014 噪声带；用哪个带（C1 裁决）：bpc 口径专用、限配对 Δ、≥5 窗口）或明确「不越带」；结论不越尺度外推"
+    what: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。一次条件填空的WP1切片"
+    goal: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。bidir只验隐藏M目标真值，causal另验右侧因果门；AR不同信息集CE仅描述，不验收同任务序列生成质量，也不假定r单调。"
+    means: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。bidir允许非M右侧真值，mask表征互见但无同轮离散输出逐次条件；层位置LT/N不是完整FLOPs。 bidir只验隐藏M目标真值，causal另验右侧因果门；AR不同信息集CE仅描述，不验收同任务序列生成质量，也不假定r单调。"
+    acceptance: "候选协议（未执行）；原WP1本字段历史预登记已停用，见.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。bidir只验隐藏M目标真值，causal另验右侧因果门；AR不同信息集CE仅描述，不验收同任务序列生成质量，也不假定r单调。"
     evidence: "axes/6-predict/6.3.2-pad-fill/experiments/2671-padfill-13m/"
-    review: "跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）——已做：`.scratch/63-axis6-predict/REVIEW-C2-FINAL.md`（fresh、未参与写作、只读、带 shell；**PASS**）"
+    review: "历史复核记录（不接受当前新候选协议）：跑完另派 fresh 复核（harness/SCHEMA.md §14/§14b）——已做：`.scratch/63-axis6-predict/REVIEW-C2-FINAL.md`（fresh、未参与写作、只读、带 shell；**PASS**） 当前修改需后置fresh复核。"
     status: "已完成"
 
 roadmap:
-  - "WP1：一次填空最小判决（r 扫描 + 可见性对照 + 因果性单测）"
-  - "复核通过后写 conclusion，更新 status"
+  - "候选路线（非已执行排程）：一次条件填空；bidir只验隐藏M目标真值，causal另验右侧因果门；AR不同信息集CE仅描述，不验收同任务序列生成质量，也不假定r单调。 原路线第1条已归档于.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。"
+  - "候选路线（非已执行排程）：一次条件填空；bidir只验隐藏M目标真值，causal另验右侧因果门；AR不同信息集CE仅描述，不验收同任务序列生成质量，也不假定r单调。 原路线第2条已归档于.scratch/2026-11-13-deep-audit/prediction/before-whole-source.json。"
 
-status: "已完成"
+status: "judged"
 started: "2026-10-13T10:47:00+08:00"
 ended: "2026-10-14T23:05:29+08:00"

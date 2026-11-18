@@ -20,7 +20,7 @@
   - 1.1.4.2 压缩：摘要槽 / 低秩投影 / pooling
   - 1.1.4.3 压缩触发与优先级
   - 1.1.4.4 外部检索
-  - 1.1.4.5 implicit（掩码/窗口，已证退化）vs **explicit**（有希望的方向）
+  - 1.1.4.5 implicit（掩码/窗口）vs explicit（显式状态）
 
 ### 1.2 可见结构（非均匀的可见模式）
 - **1.2.1 dilated / 空洞**
@@ -175,7 +175,7 @@ ended:         # 时间
 | 1.1.4.2 | 压缩：摘要槽 / 低秩投影 / pooling | `axes/1-time/1.1.4.2-compression/` | 研究项 |
 | 1.1.4.3 | 压缩触发与优先级 | `axes/1-time/1.1.4.3-compression-trigger/` | 研究项 |
 | 1.1.4.4 | 外部检索 | `axes/1-time/1.1.4.4-external-retrieval/` | 研究项 |
-| 1.1.4.5 | implicit（掩码/窗口，已证退化）vs **explicit**（有希望的方向） | `axes/1-time/1.1.4.5-implicit-vs-explicit/` | 研究项 |
+| 1.1.4.5 | implicit（掩码/窗口）vs explicit（显式状态） | `axes/1-time/1.1.4.5-implicit-vs-explicit/` | 研究项 |
 | 1.2 | 可见结构（非均匀的可见模式） | `axes/1-time/1.2-visibility-structure/` | 分组 |
 | 1.2.1 | dilated / 空洞 | `axes/1-time/1.2.1-dilated/` | 研究项 |
 | 1.2.2 | 块稀疏 / 条带 / 局部+全局混合（Longformer 式） | `axes/1-time/1.2.2-block-sparse/` | 研究项 |
