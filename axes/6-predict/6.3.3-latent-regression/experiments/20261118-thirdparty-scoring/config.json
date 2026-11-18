@@ -1,0 +1,57 @@
+{
+  "kind": "thirdparty_independent_scoring",
+  "phase": "cpu_only_no_gpu_lock",
+  "question": "在族外第三方模型视角下，20261113 pilot 四臂的开放续写相对排序是否与同族（pilot 自身）排序一致",
+  "input": {
+    "source": "axes/6-predict/6.3.3-latent-regression/experiments/20261113-position-alignment-pilot/evidence/raw/evaluate-s0/results.json",
+    "selector": "streams[*].arms[arm].tokens",
+    "prompts": 16,
+    "arms": ["broken_pair", "fixed_pair", "native_ar", "fixed_triplet"],
+    "bytes_per_stream": 192,
+    "vocabulary": "raw_byte_id",
+    "decode": "bytes(tokens) 直得原文（token id 即原始 byte）"
+  },
+  "frozen": {
+    "teacher_content_sha256": "c5a3e04c3194464826777ed636a7964743216b02e9ff2df01eb43c90abe67db7",
+    "heads_content_sha256": "a5782ad4a42b6ac2a6ec472327a1bf7c766d8472badc35423991d65182be578d",
+    "heads_teacher_binding_sha256": "c5a3e04c3194464826777ed636a7964743216b02e9ff2df01eb43c90abe67db7",
+    "streams_file_sha256": "0c9a0d43fc817ca7ce0edcc3be7bf9f52e4ebd72f5397f5e49f2282c81a8df48"
+  },
+  "thirdparty": {
+    "path": ".tmp/ouro-1.4b/574fa66cb8bf5abdc979642d01cf2b79b16bfab1",
+    "class": "OuroForCausalLM",
+    "vocab_size": 49152,
+    "params": 1434652673,
+    "dtype": "float32",
+    "new_weights_downloaded": false,
+    "note": "已在盘上，本轮只读加载，不下载不训练"
+  },
+  "pairs": [
+    ["broken_pair", "fixed_pair"],
+    ["fixed_pair", "fixed_triplet"],
+    ["broken_pair", "native_ar"],
+    ["fixed_pair", "native_ar"]
+  ],
+  "gates": {
+    "primary_metric": "nll_per_token",
+    "per_byte_allowed_only_as": "secondary_accompaniment_for_G0_counterexample",
+    "density_max_ratio": 2.0,
+    "require_utf8_replace_zero": true,
+    "require_tokenizer_roundtrip_exact": true,
+    "require_determinism_two_passes": true
+  },
+  "stats": {
+    "bootstrap_clusters": "prompt",
+    "resamples": 2000,
+    "bootstrap_seed": 20261118,
+    "verdict_classes": ["excludes_zero", "includes_zero", "degenerate_all_equal"],
+    "includes_zero_is_not_equivalence": true,
+    "no_cross_dimension_0_014_band": true
+  },
+  "boundaries": {
+    "applies_only_to": "0.9M pilot teacher + 131k two heads + 16 prompt x 192 byte + 该族外模型",
+    "does_not_extend_to": ["13M/53M 主干", "2670 char 词表流（data/enwik8_full.npz 缺失，不可解码）", "其他族外模型"],
+    "does_not_claim": ["开放语言质量通过/不通过", "latent 机制成立", "长期记忆"],
+    "not_written_to_cost_rows": "本切片无 τ/接受率，量纲不同"
+  }
+}
