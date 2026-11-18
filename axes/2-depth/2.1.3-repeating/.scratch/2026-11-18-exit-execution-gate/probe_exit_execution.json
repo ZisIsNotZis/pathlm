@@ -1,0 +1,95 @@
+{
+  "device": "cpu",
+  "dtype": "float32",
+  "python": "3.10.22",
+  "torch": "2.9.1+cu128",
+  "platform": "Windows-10-10.0.26100-SP0",
+  "modeling_ouro_sha256": "c5c68fbb368ce2909c257ae2afc50719be8c91539333d3295e19312c4316f413",
+  "config": {
+    "num_hidden_layers": 4,
+    "hidden_size": 64,
+    "total_ut_steps_max": 4,
+    "note": "微型随机权重，仅测控制流"
+  },
+  "arms": {
+    "full_depth1_read0": {
+      "block_calls": 4,
+      "seconds": 0.003034900058992207,
+      "logits_sha256": "5d2f7e2794d791b242ab8a141288f67f5a063b59afa393fcf01d59ae779d0ebb"
+    },
+    "full_depth2_read0": {
+      "block_calls": 8,
+      "seconds": 0.0040426000487059355,
+      "logits_sha256": "5d2f7e2794d791b242ab8a141288f67f5a063b59afa393fcf01d59ae779d0ebb"
+    },
+    "full_depth2_read1": {
+      "block_calls": 8,
+      "seconds": 0.003923699958249927,
+      "logits_sha256": "a74d20ceb9c57f9778a1300af4c4f927cdb299afda56298857575c10fcb588eb"
+    },
+    "full_depth4_read0": {
+      "block_calls": 16,
+      "seconds": 0.0056287000188604,
+      "logits_sha256": "5d2f7e2794d791b242ab8a141288f67f5a063b59afa393fcf01d59ae779d0ebb"
+    },
+    "full_depth4_read3": {
+      "block_calls": 16,
+      "seconds": 0.006198100047186017,
+      "logits_sha256": "170ee1dd696a202e52e0f02ba2f9c70534e677dc3543762789fa24b12b09b22e"
+    },
+    "true_stop0": {
+      "block_calls": 4,
+      "logits_sha256": "5d2f7e2794d791b242ab8a141288f67f5a063b59afa393fcf01d59ae779d0ebb"
+    },
+    "true_stop1": {
+      "block_calls": 8,
+      "logits_sha256": "a74d20ceb9c57f9778a1300af4c4f927cdb299afda56298857575c10fcb588eb"
+    },
+    "true_stop3": {
+      "block_calls": 16,
+      "logits_sha256": "170ee1dd696a202e52e0f02ba2f9c70534e677dc3543762789fa24b12b09b22e"
+    }
+  },
+  "equivalence": {
+    "true_stop0_vs_full_depth1_read0": {
+      "bitwise_equal": true,
+      "max_abs": 0.0,
+      "argmax_equal": true
+    },
+    "true_stop1_vs_full_depth2_read1": {
+      "bitwise_equal": true,
+      "max_abs": 0.0,
+      "argmax_equal": true
+    },
+    "true_stop3_vs_full_depth4_read3": {
+      "bitwise_equal": true,
+      "max_abs": 0.0,
+      "argmax_equal": true
+    }
+  },
+  "cache": {
+    "depth2": {
+      "slots_filled": 8,
+      "slots_capacity": 8,
+      "max_cache_size": 8,
+      "elements": 3072,
+      "bytes_fp32": 12288
+    },
+    "depth4": {
+      "slots_filled": 16,
+      "slots_capacity": 16,
+      "max_cache_size": 16,
+      "elements": 6144,
+      "bytes_fp32": 24576
+    }
+  },
+  "reading": {
+    "full_loop_always_runs_total_ut_steps": "modeling_ouro.py:592",
+    "exit_at_step_only_selects_readout": "modeling_ouro.py:775-779",
+    "readout_never_shortens_loop_or_cache": "modeling_ouro.py:592,610-617",
+    "cache_index_is_ut_times_layers_plus_layer": "modeling_ouro.py:320",
+    "cache_capacity_layers_times_steps": "modeling_ouro.py:543-546",
+    "quality_claim": false,
+    "note": "只证本地代码里'选出口'不省块/不省 KV；要省必须少跑循环（如 run.py:146-147 改 total_ut_steps）"
+  }
+}

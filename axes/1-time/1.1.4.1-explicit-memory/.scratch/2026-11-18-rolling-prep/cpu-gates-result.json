@@ -1,0 +1,140 @@
+{
+  "gates": [
+    {
+      "gate": "G1 causal-isolation-future-input",
+      "status": "PASS",
+      "protects": "改未来段内容不得改变此前已产出的 state（否则跨调用状态里混进了不可得信息）",
+      "detail": {
+        "first_chunk_state_hashes": [
+          "ed08e6778240963f07eedee0dbe246b1122fdd9a6ada6f6392be8bdb1a05f297"
+        ],
+        "future_variants": 3
+      }
+    },
+    {
+      "gate": "G2 query-does-not-touch-state",
+      "status": "PASS",
+      "protects": "只读查询分支不得回写主流（否则反复问答会刷新记忆却宣称未提示）",
+      "detail": {
+        "state_hash_stable": "6ea78411bee8"
+      }
+    },
+    {
+      "gate": "G3 update-really-happens",
+      "status": "PASS",
+      "protects": "不同写入内容必须产出不同后继 state（否则'更新'从未发生，撤回读数无意义）",
+      "detail": {
+        "distinct_writes_distinct_state": true
+      }
+    },
+    {
+      "gate": "G4 reset-is-pure",
+      "status": "PASS",
+      "protects": "reset 必须回到无状态，不能泄漏上一次流的残留",
+      "detail": {
+        "reset_summary_is_none": true,
+        "reset_document_id": "docB"
+      }
+    },
+    {
+      "gate": "G5 boundary-state-really-cleared",
+      "status": "PASS",
+      "protects": "'每边界清空'臂的输入必须与'两段承接'臂不同，否则两臂读数不可分离",
+      "detail": {
+        "carry_chunks": 2,
+        "reset_chunks": 1,
+        "state_hashes_differ": true
+      }
+    },
+    {
+      "gate": "G6 donor-arm-really-destroys-source",
+      "status": "PASS",
+      "protects": "配对换来源臂必须真的改摄入事实；否则'donor ≈ streamed'把毁源读数稀释成零",
+      "detail": {
+        "donor_breaks_source_for_all_dev": true
+      }
+    },
+    {
+      "gate": "G7 absent-event-donor-is-identical",
+      "status": "PASS",
+      "protects": "（登记已知缺陷，预期 FAIL）absent 事件上 first='' 使替换不命中 ⇒ donor 臂退化为 streamed",
+      "detail": {
+        "absent_n": 4,
+        "identical": 0
+      }
+    },
+    {
+      "gate": "G8 released-storages-after-ingest",
+      "status": "PASS",
+      "protects": "ingest 后旧输入/中间张量/旧 summary 必须无可达引用（否则前缀并未物理释放）",
+      "detail": {
+        "state_bytes": 48,
+        "forward_transient_bytes": 400
+      }
+    },
+    {
+      "gate": "G9 leak-detector-actually-fires",
+      "status": "PASS",
+      "protects": "（反向对照）实现若被植入'模型保留输入'，存储门必须变红",
+      "detail": {
+        "planted_leak_detected": true
+      }
+    },
+    {
+      "gate": "G10 test-split-has-runtime-fence",
+      "status": "PASS",
+      "protects": "确认集必须有一条运行路径级的硬拒绝：'没被调用'不等于'不能被调用'",
+      "detail": {
+        "rejected_without_unlock": [
+          32,
+          4
+        ],
+        "unlock_still_works": true
+      }
+    },
+    {
+      "gate": "G11 budget-timeout-propagates",
+      "status": "PASS",
+      "protects": "超时必须抛出去而不是被吞，且不得产出被替换的新 state",
+      "detail": {
+        "timeout_raised": true,
+        "state_unchanged_chunks": 1
+      }
+    },
+    {
+      "gate": "G12 health-fail-stops-before-long-arms",
+      "status": "PASS",
+      "protects": "健康门不过时必须提前停，且不得留下长记忆臂摘要",
+      "detail": {
+        "always_unknown_health_pass": false,
+        "stop_marker": true
+      }
+    },
+    {
+      "gate": "G13 full-context-length-vs-512",
+      "status": "PASS",
+      "protects": "短满上下文臂必须落在 512 输入上限内；超限会被 assert 挡住（需 tokenizer 复核真实长度）",
+      "detail": {
+        "longest_full_context_chars": 405,
+        "note": "字符数不是 token 数；token 数需本地 tokenizer（venv310-cu128 缺 transformers）"
+      }
+    }
+  ],
+  "summary": {
+    "PASS": [
+      "G1 causal-isolation-future-input",
+      "G2 query-does-not-touch-state",
+      "G3 update-really-happens",
+      "G4 reset-is-pure",
+      "G5 boundary-state-really-cleared",
+      "G6 donor-arm-really-destroys-source",
+      "G7 absent-event-donor-is-identical",
+      "G8 released-storages-after-ingest",
+      "G9 leak-detector-actually-fires",
+      "G10 test-split-has-runtime-fence",
+      "G11 budget-timeout-propagates",
+      "G12 health-fail-stops-before-long-arms",
+      "G13 full-context-length-vs-512"
+    ]
+  }
+}

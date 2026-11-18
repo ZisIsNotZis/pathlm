@@ -122,7 +122,7 @@ LINK_TARGET_RE = re.compile(r"\]\(([^\s)]+)\)")
 ASCII_BARE_RE = re.compile(r"(?:\.\.?/)*[A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:md|yaml|json|py)(?![A-Za-z0-9_.-])")
 # 仅在明确的叙述连接词后切中文前缀；未知中文混合文件名保留并严格报缺失。
 BARE_PROSE_END_RE = re.compile(
-    r"(?:[与和或及的于是写见无为]|现存|现有|已有|当前|原始|原|旧|输出|读取|内置|详见|单列|得到|聚合|臂级|盘上|入口|脚本|实际|必须覆盖|运行环境|本目录|静态|本阶段|本轮恢复)$")
+    r"(?:[与和或及的于是写见无为]|现存|现有|已有|当前|原始|原|旧|输出|读取|内置|详见|单列|得到|聚合|臂级|盘上|入口|脚本|实际|必须覆盖|运行环境|本目录|同研究目录|静态|本阶段|本轮|本轮恢复)$")
 
 # 仅识别紧邻目标的条件性写出，不按failure等文件名免检，也不豁免失败时读取。
 CONDITIONAL_OUTPUT_RE = re.compile(
@@ -358,8 +358,8 @@ def resolve(ref: Reference, suffix_index: dict[str, list[str]]) -> list[str]:
     """把一条引用解析成仓库相对路径候选（空列表 = 解析不到）。"""
     strong = []
     for base in (ROOT, (ROOT / ref.source).parent):
-        cand = (base / ref.target)
-        if cand.is_file():
+        cand = Path(os.path.normpath(base / ref.target))
+        if cand.is_relative_to(ROOT) and cand.is_file():
             strong.append(cand.relative_to(ROOT).as_posix())
     if strong:
         return strong
