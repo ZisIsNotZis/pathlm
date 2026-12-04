@@ -76,6 +76,9 @@ def rows_from(path: str) -> list[dict]:
             src, k = key.rsplit("_k", 1)
             gamma = int(k)
             tk = float(r["tokens_per_forward"])
+            if not 1 <= tk <= gamma + 1:
+                raise ValueError(f"{key}: tokens_per_forward={tk!r} "
+                                 f"outside [1, {gamma + 1}]")
             if "speedup_best" in r:
                 speed = r["speedup_best"]
             elif "speedup" in r:
