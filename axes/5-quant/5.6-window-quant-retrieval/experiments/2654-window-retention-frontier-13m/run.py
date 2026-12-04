@@ -464,7 +464,7 @@ def main() -> int:
         paired = [wa.paired_band(bb["bpc_by_seed"], a, b) for a, b in pairs
                   if bb["bpc_by_seed"].get(a) and bb["bpc_by_seed"].get(b)]
         single = wa.single_arm_band(bb["bpc_by_seed"])
-        std_met = all(b["standard_met"] for b in paired) if paired else False
+        std_met = len(paired) == len(pairs) and all(b["standard_met"] for b in paired)
         res["ranking_band"] = {
             "paired": paired, "single_arm": single,
             "standard_caliber": "配对 Δ（同一臂对在 ≥5 个评测窗口重测）的区间",
