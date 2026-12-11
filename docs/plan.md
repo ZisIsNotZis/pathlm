@@ -45,9 +45,10 @@
 | 9 | 许可段落与 `LICENSE.md` 及本文件 §5 的待裁决项一致 |
 | 10 | 篇幅 8–10 页（Markdown 单栏可打印），表格不被截断 |
 
-状态：**初稿完成，等待用户复核**（需要人的眼睛判断的只有可读性、篇幅与「值不值得发布」；
-两轮 fresh 复核已把全部发现项修入稿子，十条验收重判全部通过，报告在
-`.scratch/doc-log/WP7-paper-review.md` 与 `.scratch/doc-log/WP7b-paper-review.md`）。
+状态：**机器可复核部分已收口**（两轮 fresh 复核把全部发现项修入稿子，十条验收重判全部通过，
+报告在 `.scratch/doc-log/WP7-paper-review.md` 与 `.scratch/doc-log/WP7b-paper-review.md`，两份均在版本内）；
+**剩余仅人的判断**：可读性、篇幅与「值不值得发布」的阅读（`.scratch/2026-12-11-paper-pending-review/RESULT.md`
+记该轮逐条核对：正文数字全部回源命中），以及文档与论文许可与发布件的裁决（§5）。
 
 ### 1.3 里程碑 3（被硬件门住，登记不是停止）
 
