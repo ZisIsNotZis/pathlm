@@ -315,6 +315,9 @@ KV 字节算在同一张账上。四道门走完，你才知道该不该做这�
   `sota_baseline` 字段），本文不复述、不引用为证据。
 - 许可：代码 AGPL-3.0（`LICENSE.md`）；文档与论文的许可**待用户裁决**，
   见 [`../docs/plan.md`](../docs/plan.md) §5。裁决之前本文稿不对外发布。
+- 复核记录：两轮 fresh 复核报告与十条验收重判见 [`../docs/plan.md`](../docs/plan.md)
+  §1.2 M1 状态行所引 `.scratch/doc-log/WP7-paper-review.md`、`.scratch/doc-log/WP7b-paper-review.md`
+  （均在版本内）；本文件正文零改动。
 
 **读者能拿走什么。** 一张按族组织、每条带适用边界的代价表；四道读表检查；以及每条结论回到
 落盘证据的指针。**拿不走什么。** 跨规模的保证（两个点不给曲线）、绝对数的横向比较（char 级语料、
